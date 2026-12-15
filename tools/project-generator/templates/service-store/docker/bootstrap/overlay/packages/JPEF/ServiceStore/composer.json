@@ -1,0 +1,24 @@
+{
+  "name": "jpef/service-store",
+  "description": "JP Service Store extensions for Bagisto.",
+  "type": "library",
+  "license": "MIT",
+  "autoload": {
+    "psr-4": {
+      "JPEF\\ServiceStore\\": "src/"
+    }
+  },
+  "extra": {
+    "laravel": {
+      "providers": [
+        "JPEF\\ServiceStore\\Providers\\ServiceStoreServiceProvider"
+      ]
+    }
+  },
+  "require": {
+    "php": "^8.2",
+    "illuminate/support": "^11.0"
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
+}
