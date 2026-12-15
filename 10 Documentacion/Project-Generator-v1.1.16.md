@@ -1,0 +1,2 @@
+# Project Generator 1.1.16 RC
+Base: 1.1.15. Fresh shared WooCommerce installer adds homepage, menu and four reusable GD-generated JPEGs. COP settings inherited. Existing static homepage preserved (fresh homepage assertion may reject a customized existing site). Starter content moved to trash only when matching default content. No live payments. No Docker integration test available; checkout order creation, Nginx, locale and classic flow remain unverified. PHP and Bash syntax checked. No repository changes.

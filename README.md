@@ -29,3 +29,7 @@ The user does not need to memorize exact commands. Natural language is the prima
 ## PDF policy
 
 The personal PDF manual is generated separately for local user storage. It is not included in this package and is not intended for Git, the Framework repository or public storage.
+
+## Project Generator — v1.1.17 Release Candidate
+
+Componente de automatización de entornos Docker. Framework y gobernanza conservan su versión 1.2.0; el generador tiene versionado independiente. En Windows: `INICIAR.bat` o `jp.ps1`; en Bash: `./jp`. Consulte [guía del candidato](docs/project-generator/RELEASE-NOTES-1.1.17-RC.md) y [manual técnico v2.0](10%20Documentacion/Project%20Generator/Manual%20Integral%20v2.0/JPEF-v2.0-Manual-Integral.pdf). No es una versión estable.

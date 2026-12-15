@@ -1,0 +1,11 @@
+{
+  "framework_version": "1.2.0",
+  "generator_version": "1.1.17",
+  "documentation_version": "2.0",
+  "status": "RELEASE CANDIDATE",
+  "date": "2026-12-15",
+  "base_commit": "36a6e81f0d1b5e8454dd8d2bcdbc9b9929fa6b13",
+  "source_zip": "JPEF-v1.1.17-RC(1).zip",
+  "source_sha256": "23eb4ac3d6596fc20136e9cc8dcb98ab1d6995c6ff1d73e9f33523027e64569c",
+  "runtime_validation": "PENDING \u2014 Windows, Docker, administration sidecars and end-to-end regression"
+}

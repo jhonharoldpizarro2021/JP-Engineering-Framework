@@ -1,0 +1,1 @@
+Base: 1.1.2. Se conserva Dockerfile y resolvedor. Se elimina bootstrap temporal para WP; se inicia app antes de comprobar BD. 20 intentos con limite de 15 s por intento; WP-CLI 600 s por comando. No se elimina ningun volumen. Pruebas de sintaxis; Docker/Windows no disponibles. Causa real de fallo BD no confirmada.
