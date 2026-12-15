@@ -1,0 +1,9 @@
+be3cce0806472f27b6e31759f1cb6ecfb13047f351db7abaa7ce04e7564297c8  JPEF-v2.0-Evidencia-Verificacion.txt
+8d9f092fb392b6ce522fa0421d00bd0adea2d104adc924a3d467cf2a8fe3810f  JPEF-v2.0-Guia-Mantenimiento.docx
+a29ce57bc733c19cef3d6c92d85108df7a36c49a2ff6a229930ceee7cbd3bae2  JPEF-v2.0-Guia-Mantenimiento.pdf
+824c3752b949dc40a2ffaf5eaa788304c56c7ea2acdd3def893d0ce61b796828  JPEF-v2.0-Manual-Integral.docx
+b714928512ce2ecf266959f9439401ddd88030e29d4e38635bfabf4df35a685b  JPEF-v2.0-Manual-Integral.pdf
+a58c03d93e93cfa5cad1ed6525d2a1436706970ad0a5809a4af56baa7e7f8b9a  JPEF-v2.0-Matriz-Trazabilidad.xlsx
+edd5c65747d021157ef288747387d4e8f790c116bd59ce5ce138a437d39c2ad9  JPEF-v2.0-Prompt-Gemini.txt
+28f4b6d64903a2fe24423c5bb2f95cbb837b13560949937d4163fa1cd54760f5  JPEF-v2.0-Registro-Hallazgos-Cambios.docx
+a6d4a4ac2bb20ecfe3ccd1e8703f8d88497994c25a0bb1433e1fec6ddfb2f58f  JPEF-v2.0-Registro-Hallazgos-Cambios.pdf

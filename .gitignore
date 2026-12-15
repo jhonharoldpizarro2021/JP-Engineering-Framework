@@ -22,3 +22,10 @@ vendor/
 dist/
 build/
 coverage/
+
+# Proyectos generados y runtime local
+/03 Proyectos/generated/*
+!/03 Proyectos/generated/.gitkeep
+!/03 Proyectos/generated/README.md
+/runtime/project-generator/*
+!/runtime/project-generator/.gitkeep

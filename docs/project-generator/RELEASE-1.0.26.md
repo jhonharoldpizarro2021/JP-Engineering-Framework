@@ -1,0 +1,5 @@
+# v1.0.26 — candidato de revisión, implementación parcial
+
+Base v1.0.25 derivada de v1.0.23. INICIAR.bat sin BOM, CRLF, delega al menú Bash. Menú inicial con entorno predeterminado, personalizado y administración. Nuevo módulo independiente genera Dockerfile, Compose, PHP ini, configuración Nginx, SQL inicial y volumen persistente. Permite iniciar, consultar y detener sin borrar datos. Los generadores anteriores se conservan.
+
+Pruebas: sintaxis Bash, flujo interactivo y generación de ocho configuraciones con parseo YAML. No se ejecutó Docker ni Windows. WordPress requiere instalador web; WooCommerce personalizado no instala plugin ni datos demo automáticamente; Laravel y Bagisto requieren configuración posterior. Node.js es un ejemplo mínimo, no un generador universal. Versiones de imágenes y extensiones no verificadas en ejecución. No se implementaron límites CPU/RAM de contenedor, perfiles arbitrarios de SO, redes avanzadas ni edición completa de variables. SQL se ejecuta únicamente al inicializar un volumen nuevo. No es una entrega completa ni aprobada.

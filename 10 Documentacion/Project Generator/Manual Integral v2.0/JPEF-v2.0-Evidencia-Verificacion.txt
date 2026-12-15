@@ -1,0 +1,439 @@
+ZIP SHA-256: 23eb4ac3d6596fc20136e9cc8dcb98ab1d6995c6ff1d73e9f33523027e64569c
+PDF anterior SHA-256: 1c67efac398d18e49687ebc38eec5a9b33d2a7dd87d289484f4cc5adf36c5d5c
+ZIP: 1,800,910 bytes; 388 archivos extraídos.
+PDF anterior: 77,019 bytes; 32 páginas (pdfinfo).
+T01 | CRC ZIP | PASA | Sin miembro corrupto | ZIP original
+T02 | Manifiesto SHA-256 | PASA | 387 entradas; rc=0 | DELIVERY-MANIFEST.sha256
+T03 | Sintaxis Bash | PASA | 28 archivos; bash -n | scripts Bash y wrappers jp
+T04 | Mock checksum WP | PASA | PASS: checksum failure blocks installation | tests/core-integrity.sh
+T05 | Conteo JSON fuente | PASA | {'products': 1000, 'customers': 300, 'orders': 1000} | woocommerce-demo-seed.php:146-150
+T06 | PHP lint | PENDIENTE | Ejecutable php no disponible | Archivos PHP
+T07 | Windows y Docker Engine | PENDIENTE | No se dispone Docker/Windows en el entorno de revisión | INICIAR.bat; core/requirements.sh
+T08 | WP Apache/Nginx, Woo y HPOS | PENDIENTE | Crear entornos y revisar HTTP, tablas, conteos y caché | custom.sh:127-361
+T09 | Compra offline y reinicio | PENDIENTE | Pedido nuevo, stock, persistencia tras down/up | WooCommerce común/clásico
+T10 | Sidecars sin recreación | PENDIENTE | Comparar IDs app/db antes y después | admin-tools.sh:9-51
+T11 | Clásico Bagisto y release | PENDIENTE | Generación piloto, assets y sentinels en copia | bin/jp:753-957
+T12 | Laravel/PHP/Node/SQL | PENDIENTE | Probar targets compatibles, HTTP y DB | custom.sh:73-169
+T13 | Conflicto puerto y restauración | PENDIENTE | Dos proyectos, backup y restore aislado | custom.sh:14-33
+
+Funciones nominales catalogadas: 123
+Archivos técnicos: 41
+
+Sintaxis por archivo:
+jp | rc=0
+standards/branch-naming-standard/templates/scripts/validate-branch-name.sh | rc=0
+standards/pull-request-standard/templates/scripts/validate-pr-title.sh | rc=0
+standards/software-development/docker-development/templates/base/scripts/init.sh | rc=0
+standards/software-development/docker-development/templates/base/scripts/install.sh | rc=0
+standards/software-development/docker-development/templates/base/scripts/migrate.sh | rc=0
+standards/software-development/docker-development/templates/base/scripts/start.sh | rc=0
+standards/software-development/docker-development/templates/base/scripts/test.sh | rc=0
+standards/software-development/service-store-architecture/templates/docker/php/docker-entrypoint.sh | rc=0
+standards/software-development/service-store-architecture/templates/scripts/install.sh | rc=0
+standards/software-development/service-store-architecture/templates/scripts/test.sh | rc=0
+tools/project-generator/bin/jp | rc=0
+tools/project-generator/core/logger.sh | rc=0
+tools/project-generator/core/profile.sh | rc=0
+tools/project-generator/core/requirements.sh | rc=0
+tools/project-generator/core/versions.sh | rc=0
+tools/project-generator/environments/admin-tools.sh | rc=0
+tools/project-generator/environments/custom.sh | rc=0
+tools/project-generator/environments/default.sh | rc=0
+tools/project-generator/generators/bagisto/install.sh | rc=0
+tools/project-generator/generators/woocommerce/install.sh | rc=0
+tools/project-generator/generators/wordpress/install.sh | rc=0
+tools/project-generator/infrastructure/docker/services.sh | rc=0
+tools/project-generator/infrastructure/php/install-extensions.sh | rc=0
+tools/project-generator/menus/projects.sh | rc=0
+tools/project-generator/templates/service-store/docker/app/docker-entrypoint.sh | rc=0
+tools/project-generator/templates/service-store/docker/app/healthcheck.sh | rc=0
+tools/project-generator/tests/core-integrity.sh | rc=0
+
+Manifiesto original:
+./.editorconfig: OK
+./.gitignore: OK
+./00 Roadmap/Milestones.md: OK
+./00 Roadmap/Vision.md: OK
+./01 Objetivos/Career.md: OK
+./01 Objetivos/Mission.md: OK
+./01 Objetivos/Values.md: OK
+./03 Proyectos/README.md: OK
+./03 Proyectos/generated/.gitkeep: OK
+./10 Documentacion/ADR-Template.md: OK
+./10 Documentacion/Code-Review-Standard.md: OK
+./10 Documentacion/Commit-Standard.md: OK
+./10 Documentacion/Consistency-Review-Sprint-2.md: OK
+./10 Documentacion/Definition-of-Done.md: OK
+./10 Documentacion/Definition-of-Ready.md: OK
+./10 Documentacion/EditorConfig-Standard.md: OK
+./10 Documentacion/Git-Workflow.md: OK
+./10 Documentacion/GitIgnore-Standard.md: OK
+./10 Documentacion/Issue-Standard.md: OK
+./10 Documentacion/Project Generator/ARCHITECTURE.md: OK
+./10 Documentacion/Project Generator/CHANGELOG.md: OK
+./10 Documentacion/Project Generator/INCIDENTE-v1.1.1.md: OK
+./10 Documentacion/Project Generator/INCIDENTE-v1.1.2.md: OK
+./10 Documentacion/Project Generator/INCIDENTE-v1.1.3.md: OK
+./10 Documentacion/Project Generator/INCIDENTE-v1.1.4.md: OK
+./10 Documentacion/Project Generator/INCIDENTE-v1.1.5.md: OK
+./10 Documentacion/Project Generator/INCIDENTE-v1.1.6.md: OK
+./10 Documentacion/Project Generator/INCIDENTE-v1.1.7.md: OK
+./10 Documentacion/Project Generator/INCIDENTE-v1.1.8.md: OK
+./10 Documentacion/Project Generator/INCIDENTE-v1.1.9.md: OK
+./10 Documentacion/Project Generator/TESTING.md: OK
+./10 Documentacion/Project-Generator-MVP-Implementation-Record.md: OK
+./10 Documentacion/Project-Generator-v1.1.12.md: OK
+./10 Documentacion/Project-Generator-v1.1.13.md: OK
+./10 Documentacion/Project-Generator-v1.1.15.md: OK
+./10 Documentacion/Project-Generator-v1.1.16.md: OK
+./10 Documentacion/Project-Generator-v1.1.17.md: OK
+./10 Documentacion/Project-README-Template.md: OK
+./10 Documentacion/Project-Template.md: OK
+./10 Documentacion/Pull-Request-Standard.md: OK
+./10 Documentacion/Release-Strategy.md: OK
+./10 Documentacion/Sprint-2-Approval.md: OK
+./10 Documentacion/Sprint-3-Strategy.md: OK
+./10 Documentacion/Sprint-4-Approval.md: OK
+./10 Documentacion/Sprint-5-Approval.md: OK
+./10 Documentacion/Sprint-Strategy.md: OK
+./10 Documentacion/Versioning-Strategy.md: OK
+./CHANGELOG.md: OK
+./CONSTITUTION.md: OK
+./CONTRIBUTING.md: OK
+./DECISIONS.md: OK
+./GOVERNANCE.md: OK
+./INICIAR.bat: OK
+./JP-Engineering-Constitution.md: OK
+./LICENSE: OK
+./METADATA.yaml: OK
+./PRODUCT-BACKLOG.md: OK
+./README.md: OK
+./REVIEW.md: OK
+./ROADMAP.md: OK
+./SECURITY.md: OK
+./VALIDACION-v1.0.27.md: OK
+./VALIDACION-v1.0.28.md: OK
+./VERSION: OK
+./assets/README.md: OK
+./docs/README.md: OK
+./docs/governance/ENGINEERING-METRICS-TIME-TRACKING.md: OK
+./docs/governance/GITHUB-SYNCHRONIZATION-STATES.md: OK
+./docs/governance/IDEA-GOVERNANCE.md: OK
+./docs/governance/IMPLEMENTATION-EVIDENCE-STANDARD.md: OK
+./docs/governance/RELEASE-DOCUMENTATION-SYNC.md: OK
+./docs/governance/REPOSITORY-SYNC-AUTOMATION.md: OK
+./docs/governance/SPRINT-CLOSURE-VALIDATION.md: OK
+./docs/governance/TOOL-AND-PLUGIN-GOVERNANCE.md: OK
+./docs/implementation-reports/IMPLEMENTATION-REPORT-2026-07-28-COMPLETE-IMPLEMENTATION-PROTOCOL.md: OK
+./docs/implementation-reports/IMPLEMENTATION-REPORT-2026-07-28-REPOSITORY-SYNC-AUTOMATION.md: OK
+./docs/post-mvp/EPIC-POST-MVP-001.md: OK
+./docs/project-generator/ARCHITECTURE.md: OK
+./docs/project-generator/ARTIFACT-HISTORY.md: OK
+./docs/project-generator/DATABASE-BOOTSTRAP-CONTRACT.md: OK
+./docs/project-generator/DEVELOPER-INSTRUCTIONS.md: OK
+./docs/project-generator/ENVIRONMENT-CONTRACT.md: OK
+./docs/project-generator/EVIDENCE-INDEX.md: OK
+./docs/project-generator/FINAL-DELIVERY-INVENTORY.md: OK
+./docs/project-generator/IDEMPOTENCY-VERIFICATION.md: OK
+./docs/project-generator/IMPLEMENTATION-EVIDENCE.md: OK
+./docs/project-generator/LARAVEL-RUNTIME-PERMISSIONS-CONTRACT.md: OK
+./docs/project-generator/MAGIC-AI-CAPABILITY-NOTE.md: OK
+./docs/project-generator/MVP-APPROVAL-RECORD.md: OK
+./docs/project-generator/OPERATIONS-RUNBOOK.md: OK
+./docs/project-generator/PILOT-STOREFRONT-ASSET-GATE.md: OK
+./docs/project-generator/PRODUCTION-READINESS.md: OK
+./docs/project-generator/PUBLIC-ASSET-ORIGIN-CONTRACT.md: OK
+./docs/project-generator/README.md: OK
+./docs/project-generator/RECOVERY-INTEGRATION-2026-12-03.md: OK
+./docs/project-generator/RELEASE-1.0.26.md: OK
+./docs/project-generator/RELEASE-NOTES-1.0.18.md: OK
+./docs/project-generator/RELEASE-NOTES-1.0.19.md: OK
+./docs/project-generator/RELEASE-NOTES-1.0.20.md: OK
+./docs/project-generator/RELEASE-NOTES-1.0.23.md: OK
+./docs/project-generator/RELEASE-NOTES-1.0.24.md: OK
+./docs/project-generator/RELEASE-NOTES-1.0.25.md: OK
+./docs/project-generator/REPOSITORY-SYNC-PLAN-1.0.20.md: OK
+./docs/project-generator/SECURITY-ADVISORY-GATE.md: OK
+./docs/project-generator/SOURCE-OF-TRUTH-EVIDENCE.md: OK
+./docs/project-generator/SPRINT-CLOSURE-CANDIDATE.md: OK
+./docs/project-generator/SPRINT-SCOPE-AMENDMENT.md: OK
+./docs/project-generator/TEST-RESULT-001-MYSQL-PROVISIONING.md: OK
+./docs/project-generator/TEST-RESULT-002-MYSQL-ROOT-TCP.md: OK
+./docs/project-generator/TEST-RESULT-003-PERSISTED-MYSQL-VOLUME.md: OK
+./docs/project-generator/TEST-RESULT-004-MYSQL-INITIALIZATION-SEQUENCING.md: OK
+./docs/project-generator/TEST-RESULT-005-EMPTY-ENV-VALUE.md: OK
+./docs/project-generator/TEST-RESULT-006-WORDPRESS-GIT-BASH-PATH-CONVERSION.md: OK
+./docs/project-generator/TEST-RESULT-007-WP-CLI-DB-CHECK.md: OK
+./docs/project-generator/TEST-RESULT-008-WP-CLI-EXECUTABLE.md: OK
+./docs/project-generator/TEST-RESULT-009-WP-OPTION-FORMAT.md: OK
+./docs/project-generator/TEST-RESULT-010-COMPOSER-SECURITY-SOLVER.md: OK
+./docs/project-generator/TEST-RESULT-011-MISSING-BOOTSTRAP-SCRIPT.md: OK
+./docs/project-generator/TEST-RESULT-012-LARAVEL-RUNTIME-PERMISSIONS.md: OK
+./docs/project-generator/TEST-RESULT-013-STOREFRONT-ASSET-BUNDLES.md: OK
+./docs/project-generator/TEST-RESULT-014-ROOT-MANIFEST-POLICY.md: OK
+./docs/project-generator/TEST-RESULT-015-ASSET-ORIGIN-PORT.md: OK
+./docs/project-generator/TEST-RESULT-016-ASSET-URL-RUNTIME-PROPAGATION.md: OK
+./docs/project-generator/TEST-RESULT-017-ENVIRONMENT-CONTRACT.md: OK
+./docs/project-generator/VALIDATION-CHECKLIST.md: OK
+./docs/project-generator/VALIDATION-REPORT-1.0.24.md: OK
+./docs/project-generator/VALIDATION-REPORT-1.0.25.md: OK
+./docs/project-generator/evidence/EVIDENCE-MANIFEST.sha256: OK
+./docs/project-generator/evidence/visual/001-storefront-before-media-load.jpg: OK
+./docs/project-generator/evidence/visual/002-admin-runtime-approved.jpg: OK
+./docs/project-generator/evidence/visual/003-storefront-final-approved.png: OK
+./docs/project-generator/evidence/visual/004-admin-final-approved.png: OK
+./docs/project-generator/release-metadata.json: OK
+./jp: OK
+./jp.ps1: OK
+./runtime/README.md: OK
+./runtime/project-generator/.gitkeep: OK
+./standards/README.md: OK
+./standards/architecture/README.md: OK
+./standards/architecture/domain-driven-design/README.md: OK
+./standards/architecture/software-architecture/README.md: OK
+./standards/architecture/system-design/README.md: OK
+./standards/artificial-intelligence/README.md: OK
+./standards/artificial-intelligence/ai-collaboration-protocol/CHANGELOG.md: OK
+./standards/artificial-intelligence/ai-collaboration-protocol/DECISIONS.md: OK
+./standards/artificial-intelligence/ai-collaboration-protocol/IMPLEMENTATION-MANIFEST.md: OK
+./standards/artificial-intelligence/ai-collaboration-protocol/MANIFEST.sha256: OK
+./standards/artificial-intelligence/ai-collaboration-protocol/METADATA.yaml: OK
+./standards/artificial-intelligence/ai-collaboration-protocol/README.md: OK
+./standards/artificial-intelligence/ai-collaboration-protocol/REVIEW.md: OK
+./standards/artificial-intelligence/ai-collaboration-protocol/STANDARD.md: OK
+./standards/artificial-intelligence/ai-collaboration-protocol/VALIDATION-CHECKLIST.md: OK
+./standards/artificial-intelligence/ai-governance/README.md: OK
+./standards/artificial-intelligence/ai-prompt-engineering/README.md: OK
+./standards/branch-naming-standard/CHANGELOG.md: OK
+./standards/branch-naming-standard/DECISIONS-REGISTER.md: OK
+./standards/branch-naming-standard/EXAMPLES.md: OK
+./standards/branch-naming-standard/IDEAS-BACKLOG.md: OK
+./standards/branch-naming-standard/IMPLEMENTATION-MANIFEST.md: OK
+./standards/branch-naming-standard/MANIFEST.sha256: OK
+./standards/branch-naming-standard/README.md: OK
+./standards/branch-naming-standard/REVIEW-NOTES.md: OK
+./standards/branch-naming-standard/STANDARD.md: OK
+./standards/branch-naming-standard/VALIDATION-CHECKLIST.md: OK
+./standards/branch-naming-standard/metadata.yml: OK
+./standards/branch-naming-standard/templates/branch-name-regex.txt: OK
+./standards/branch-naming-standard/templates/git-hooks/pre-push: OK
+./standards/branch-naming-standard/templates/github-actions/branch-name.yml: OK
+./standards/branch-naming-standard/templates/scripts/validate-branch-name.ps1: OK
+./standards/branch-naming-standard/templates/scripts/validate-branch-name.sh: OK
+./standards/code-review-standard/CHANGELOG.md: OK
+./standards/code-review-standard/DECISIONS-REGISTER.md: OK
+./standards/code-review-standard/EXAMPLES.md: OK
+./standards/code-review-standard/IDEAS-BACKLOG.md: OK
+./standards/code-review-standard/IMPLEMENTATION-MANIFEST.md: OK
+./standards/code-review-standard/MANIFEST.sha256: OK
+./standards/code-review-standard/README.md: OK
+./standards/code-review-standard/REVIEW-COMMENT-GUIDE.md: OK
+./standards/code-review-standard/REVIEW-NOTES.md: OK
+./standards/code-review-standard/STANDARD.md: OK
+./standards/code-review-standard/VALIDATION-CHECKLIST.md: OK
+./standards/code-review-standard/metadata.yml: OK
+./standards/code-review-standard/templates/.github/CODEOWNERS.example: OK
+./standards/code-review-standard/templates/REVIEW-COMMENT-TEMPLATE.md: OK
+./standards/governance/README.md: OK
+./standards/governance/document-lifecycle/README.md: OK
+./standards/governance/knowledge-management/README.md: OK
+./standards/governance/risk-management/README.md: OK
+./standards/operations/README.md: OK
+./standards/operations/deployment-strategies/README.md: OK
+./standards/operations/devops/README.md: OK
+./standards/operations/incident-management/README.md: OK
+./standards/operations/release-management/README.md: OK
+./standards/project-management/README.md: OK
+./standards/pull-request-standard/CHANGELOG.md: OK
+./standards/pull-request-standard/DECISIONS-REGISTER.md: OK
+./standards/pull-request-standard/EXAMPLES.md: OK
+./standards/pull-request-standard/IDEAS-BACKLOG.md: OK
+./standards/pull-request-standard/IMPLEMENTATION-MANIFEST.md: OK
+./standards/pull-request-standard/MANIFEST.sha256: OK
+./standards/pull-request-standard/README.md: OK
+./standards/pull-request-standard/REVIEW-NOTES.md: OK
+./standards/pull-request-standard/STANDARD.md: OK
+./standards/pull-request-standard/VALIDATION-CHECKLIST.md: OK
+./standards/pull-request-standard/metadata.yml: OK
+./standards/pull-request-standard/templates/.github/pull_request_template.md: OK
+./standards/pull-request-standard/templates/.github/workflows/pull-request-title.yml: OK
+./standards/pull-request-standard/templates/scripts/validate-pr-title.sh: OK
+./standards/software-development/README.md: OK
+./standards/software-development/code-review/README.md: OK
+./standards/software-development/coding-standards/README.md: OK
+./standards/software-development/commit-convention-standard/CHANGELOG.md: OK
+./standards/software-development/commit-convention-standard/DECISIONS-REGISTER.md: OK
+./standards/software-development/commit-convention-standard/EXAMPLES.md: OK
+./standards/software-development/commit-convention-standard/IDEAS-BACKLOG.md: OK
+./standards/software-development/commit-convention-standard/IMPLEMENTATION-MANIFEST.md: OK
+./standards/software-development/commit-convention-standard/MANIFEST.sha256: OK
+./standards/software-development/commit-convention-standard/README.md: OK
+./standards/software-development/commit-convention-standard/STANDARD.md: OK
+./standards/software-development/commit-convention-standard/VALIDATION-CHECKLIST.md: OK
+./standards/software-development/commit-convention-standard/metadata.yml: OK
+./standards/software-development/commit-convention-standard/templates/COMMIT_MESSAGE_TEMPLATE.txt: OK
+./standards/software-development/commit-convention-standard/templates/commitlint.config.cjs: OK
+./standards/software-development/commit-convention-standard/templates/github-actions/commitlint.yml: OK
+./standards/software-development/commit-convention-standard/templates/husky/commit-msg: OK
+./standards/software-development/commit-convention-standard/templates/package-json.fragment.json: OK
+./standards/software-development/docker-development/CHANGELOG.md: OK
+./standards/software-development/docker-development/IDEAS-BACKLOG.md: OK
+./standards/software-development/docker-development/IMPLEMENTATION-MANIFEST.md: OK
+./standards/software-development/docker-development/MANIFEST.sha256: OK
+./standards/software-development/docker-development/README.md: OK
+./standards/software-development/docker-development/STANDARD.md: OK
+./standards/software-development/docker-development/UPGRADE-GUIDE.md: OK
+./standards/software-development/docker-development/VALIDATION-CHECKLIST.md: OK
+./standards/software-development/docker-development/examples/README.md: OK
+./standards/software-development/docker-development/examples/go/.devcontainer/devcontainer.json: OK
+./standards/software-development/docker-development/examples/laravel/.devcontainer/devcontainer.json: OK
+./standards/software-development/docker-development/examples/node/.devcontainer/devcontainer.json: OK
+./standards/software-development/docker-development/examples/php/.devcontainer/devcontainer.json: OK
+./standards/software-development/docker-development/examples/wordpress/.devcontainer/devcontainer.json: OK
+./standards/software-development/docker-development/metadata.yml: OK
+./standards/software-development/docker-development/templates/base/.devcontainer/devcontainer.json: OK
+./standards/software-development/docker-development/templates/base/.dockerignore: OK
+./standards/software-development/docker-development/templates/base/.env.example: OK
+./standards/software-development/docker-development/templates/base/Dockerfile: OK
+./standards/software-development/docker-development/templates/base/Makefile: OK
+./standards/software-development/docker-development/templates/base/compose.dev.yml: OK
+./standards/software-development/docker-development/templates/base/compose.devcontainer.yml: OK
+./standards/software-development/docker-development/templates/base/compose.prod.yml: OK
+./standards/software-development/docker-development/templates/base/compose.yml: OK
+./standards/software-development/docker-development/templates/base/scripts/init.sh: OK
+./standards/software-development/docker-development/templates/base/scripts/install.sh: OK
+./standards/software-development/docker-development/templates/base/scripts/migrate.sh: OK
+./standards/software-development/docker-development/templates/base/scripts/start.sh: OK
+./standards/software-development/docker-development/templates/base/scripts/test.sh: OK
+./standards/software-development/editorconfig-standard/CHANGELOG.md: OK
+./standards/software-development/editorconfig-standard/DECISIONS-REGISTER.md: OK
+./standards/software-development/editorconfig-standard/IDEAS-BACKLOG.md: OK
+./standards/software-development/editorconfig-standard/IMPLEMENTATION-MANIFEST.md: OK
+./standards/software-development/editorconfig-standard/MANIFEST.sha256: OK
+./standards/software-development/editorconfig-standard/README.md: OK
+./standards/software-development/editorconfig-standard/STANDARD.md: OK
+./standards/software-development/editorconfig-standard/VALIDATION-CHECKLIST.md: OK
+./standards/software-development/editorconfig-standard/examples/.editorconfig: OK
+./standards/software-development/editorconfig-standard/metadata.yml: OK
+./standards/software-development/editorconfig-standard/templates/base/.editorconfig: OK
+./standards/software-development/git-workflow/CHANGELOG.md: OK
+./standards/software-development/git-workflow/DECISIONS.md: OK
+./standards/software-development/git-workflow/Git-Workflow-Standard.md: OK
+./standards/software-development/git-workflow/METADATA.yaml: OK
+./standards/software-development/git-workflow/README.md: OK
+./standards/software-development/git-workflow/REVIEW.md: OK
+./standards/software-development/git-workflow/STANDARD.md: OK
+./standards/software-development/git-workflow/assets/.gitkeep: OK
+./standards/software-development/gitignore-standard/CHANGELOG.md: OK
+./standards/software-development/gitignore-standard/DECISIONS-REGISTER.md: OK
+./standards/software-development/gitignore-standard/IDEAS-BACKLOG.md: OK
+./standards/software-development/gitignore-standard/IMPLEMENTATION-MANIFEST.md: OK
+./standards/software-development/gitignore-standard/MANIFEST.sha256: OK
+./standards/software-development/gitignore-standard/README.md: OK
+./standards/software-development/gitignore-standard/STANDARD.md: OK
+./standards/software-development/gitignore-standard/VALIDATION-CHECKLIST.md: OK
+./standards/software-development/gitignore-standard/examples/go/.gitignore: OK
+./standards/software-development/gitignore-standard/examples/laravel/.gitignore: OK
+./standards/software-development/gitignore-standard/examples/node/.gitignore: OK
+./standards/software-development/gitignore-standard/examples/php-composer/.gitignore: OK
+./standards/software-development/gitignore-standard/examples/wordpress/.gitignore: OK
+./standards/software-development/gitignore-standard/metadata.yml: OK
+./standards/software-development/gitignore-standard/templates/base.gitignore: OK
+./standards/software-development/gitignore-standard/templates/go.gitignore: OK
+./standards/software-development/gitignore-standard/templates/laravel.gitignore: OK
+./standards/software-development/gitignore-standard/templates/node.gitignore: OK
+./standards/software-development/gitignore-standard/templates/php-composer.gitignore: OK
+./standards/software-development/gitignore-standard/templates/wordpress.gitignore: OK
+./standards/software-development/qa-testing/README.md: OK
+./standards/software-development/secure-development/README.md: OK
+./standards/software-development/service-store-architecture/ARCHITECTURE.md: OK
+./standards/software-development/service-store-architecture/BAGISTO-EXTENSION-STRATEGY.md: OK
+./standards/software-development/service-store-architecture/DECISIONS-TO-APPROVE.md: OK
+./standards/software-development/service-store-architecture/DOCKER-INFRASTRUCTURE.md: OK
+./standards/software-development/service-store-architecture/DOMAIN-MODULES.md: OK
+./standards/software-development/service-store-architecture/FRONTEND-ARCHITECTURE.md: OK
+./standards/software-development/service-store-architecture/IMPLEMENTATION-MANIFEST.md: OK
+./standards/software-development/service-store-architecture/MANIFEST.sha256: OK
+./standards/software-development/service-store-architecture/MULTI-MARKET-CHANNELS.md: OK
+./standards/software-development/service-store-architecture/MVP-SCOPE.md: OK
+./standards/software-development/service-store-architecture/OBSERVABILITY-PRIVACY.md: OK
+./standards/software-development/service-store-architecture/PAYMENTS-ARCHITECTURE.md: OK
+./standards/software-development/service-store-architecture/PRODUCT-VISION.md: OK
+./standards/software-development/service-store-architecture/QUALITY-GATES.md: OK
+./standards/software-development/service-store-architecture/README.md: OK
+./standards/software-development/service-store-architecture/REPOSITORY-STRUCTURE.md: OK
+./standards/software-development/service-store-architecture/REVIEW-CHECKLIST.md: OK
+./standards/software-development/service-store-architecture/SECURITY-BASELINE.md: OK
+./standards/software-development/service-store-architecture/SENA-DOCKER-RECOVERY.md: OK
+./standards/software-development/service-store-architecture/SOURCE-OF-TRUTH-MAPPING.md: OK
+./standards/software-development/service-store-architecture/SPRINT-6-PLAN.md: OK
+./standards/software-development/service-store-architecture/TECHNOLOGY-STACK.md: OK
+./standards/software-development/service-store-architecture/TESTING-STRATEGY.md: OK
+./standards/software-development/service-store-architecture/metadata.yml: OK
+./standards/software-development/service-store-architecture/templates/.devcontainer/devcontainer.json: OK
+./standards/software-development/service-store-architecture/templates/.dockerignore: OK
+./standards/software-development/service-store-architecture/templates/.env.example: OK
+./standards/software-development/service-store-architecture/templates/Dockerfile: OK
+./standards/software-development/service-store-architecture/templates/Makefile: OK
+./standards/software-development/service-store-architecture/templates/architecture/ADR-0001-initial-architecture.md: OK
+./standards/software-development/service-store-architecture/templates/compose.dev.yml: OK
+./standards/software-development/service-store-architecture/templates/compose.prod.yml: OK
+./standards/software-development/service-store-architecture/templates/compose.yml: OK
+./standards/software-development/service-store-architecture/templates/docker/nginx/default.conf: OK
+./standards/software-development/service-store-architecture/templates/docker/php/docker-entrypoint.sh: OK
+./standards/software-development/service-store-architecture/templates/docker/php/php.ini: OK
+./standards/software-development/service-store-architecture/templates/scripts/install.sh: OK
+./standards/software-development/service-store-architecture/templates/scripts/test.sh: OK
+./standards/templates/README.md: OK
+./standards/templates/standard-template/CHANGELOG.md: OK
+./standards/templates/standard-template/DECISIONS.md: OK
+./standards/templates/standard-template/METADATA.yaml: OK
+./standards/templates/standard-template/README.md: OK
+./standards/templates/standard-template/REVIEW.md: OK
+./standards/templates/standard-template/assets/.gitkeep: OK
+./tools/project-generator/VERSION: OK
+./tools/project-generator/bin/jp: OK
+./tools/project-generator/config/environment-contract.tsv: OK
+./tools/project-generator/core/logger.sh: OK
+./tools/project-generator/core/profile.sh: OK
+./tools/project-generator/core/requirements.sh: OK
+./tools/project-generator/core/versions.sh: OK
+./tools/project-generator/environments/admin-tools.sh: OK
+./tools/project-generator/environments/custom.sh: OK
+./tools/project-generator/environments/default.sh: OK
+./tools/project-generator/generators/bagisto/install.sh: OK
+./tools/project-generator/generators/woocommerce/install.sh: OK
+./tools/project-generator/generators/woocommerce/storefront.php: OK
+./tools/project-generator/generators/wordpress/install.sh: OK
+./tools/project-generator/infrastructure/docker/services.sh: OK
+./tools/project-generator/infrastructure/php/install-extensions.sh: OK
+./tools/project-generator/menus/projects.sh: OK
+./tools/project-generator/templates/service-store/.devcontainer/devcontainer.json: OK
+./tools/project-generator/templates/service-store/.dockerignore: OK
+./tools/project-generator/templates/service-store/.editorconfig: OK
+./tools/project-generator/templates/service-store/.gitignore: OK
+./tools/project-generator/templates/service-store/Dockerfile: OK
+./tools/project-generator/templates/service-store/README.md: OK
+./tools/project-generator/templates/service-store/compose.yml.tpl: OK
+./tools/project-generator/templates/service-store/docker/app/docker-entrypoint.sh: OK
+./tools/project-generator/templates/service-store/docker/app/healthcheck.sh: OK
+./tools/project-generator/templates/service-store/docker/bootstrap/configure-public-origin.php: OK
+./tools/project-generator/templates/service-store/docker/bootstrap/create-admin.php: OK
+./tools/project-generator/templates/service-store/docker/bootstrap/overlay/docs/architecture/ADR-0001-initial-architecture.md: OK
+./tools/project-generator/templates/service-store/docker/bootstrap/overlay/packages/JPEF/ServiceStore/composer.json: OK
+./tools/project-generator/templates/service-store/docker/bootstrap/overlay/packages/JPEF/ServiceStore/config/service-store.php: OK
+./tools/project-generator/templates/service-store/docker/bootstrap/overlay/packages/JPEF/ServiceStore/routes/web.php: OK
+./tools/project-generator/templates/service-store/docker/bootstrap/overlay/packages/JPEF/ServiceStore/src/Console/Commands/ServiceStoreCheckCommand.php: OK
+./tools/project-generator/templates/service-store/docker/bootstrap/overlay/packages/JPEF/ServiceStore/src/Providers/ServiceStoreServiceProvider.php: OK
+./tools/project-generator/templates/service-store/docker/bootstrap/register-local-package.php: OK
+./tools/project-generator/templates/service-store/docker/bootstrap/verify-vite-manifest.mjs: OK
+./tools/project-generator/templates/service-store/docker/php/php.ini: OK
+./tools/project-generator/templates/shared/compose.yml.tpl: OK
+./tools/project-generator/templates/wordpress/.devcontainer/devcontainer.json: OK
+./tools/project-generator/templates/wordpress/.gitignore: OK
+./tools/project-generator/templates/wordpress/README.md: OK
+./tools/project-generator/templates/wordpress/compose.yml.tpl: OK
+./tools/project-generator/tests/core-integrity.sh: OK
+./tools/project-generator/tests/verify-catalog.inc: OK
+./tools/project-generator/tests/verify-web-assets.inc: OK
+./tools/project-generator/woocommerce-demo-seed.php: OK

@@ -1,0 +1,1176 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+FRAMEWORK_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
+
+PROJECTS_ROOT="${FRAMEWORK_ROOT}/03 Proyectos/generated"
+RUNTIME_ROOT="${FRAMEWORK_ROOT}/runtime/project-generator"
+
+RUNTIME_ENV="${RUNTIME_ROOT}/project-generator.env"
+SHARED_RUNTIME="${RUNTIME_ROOT}/shared"
+SHARED_COMPOSE="${SHARED_RUNTIME}/compose.yml"
+SHARED_INITDB="${SHARED_RUNTIME}/initdb"
+SHARED_INIT_SQL="${SHARED_INITDB}/01-project-databases.sql"
+SHARED_MYSQL_ENV="${SHARED_RUNTIME}/mysql.env"
+
+WORDPRESS_RUNTIME_ENV="${RUNTIME_ROOT}/wordpress.env"
+SERVICE_STORE_RUNTIME_ENV="${RUNTIME_ROOT}/service-store.env"
+
+TEMPLATES_ROOT="${FRAMEWORK_ROOT}/tools/project-generator/templates"
+SHARED_TEMPLATE="${TEMPLATES_ROOT}/shared/compose.yml.tpl"
+WORDPRESS_TEMPLATE="${TEMPLATES_ROOT}/wordpress"
+SERVICE_STORE_TEMPLATE="${TEMPLATES_ROOT}/service-store"
+ENV_CONTRACT="${FRAMEWORK_ROOT}/tools/project-generator/config/environment-contract.tsv"
+
+WORDPRESS_DIR="${PROJECTS_ROOT}/jhonpizarro"
+SERVICE_STORE_DIR="${PROJECTS_ROOT}/jp-service-store"
+
+GENERATOR_VERSION="1.1.17"
+
+
+
+usage() {
+    cat <<'EOF'
+JP Engineering Framework — Project Generator MVP v1.1.12
+
+Uso:
+  ./jp generate wordpress
+  ./jp generate woocommerce
+  ./jp generate bagisto
+  ./jp generate service-store
+  ./jp generate all
+  ./jp validate environment
+  ./jp verify pilot
+  ./jp verify idempotency
+  ./jp verify woocommerce
+  ./jp verify release
+  ./jp status
+  ./jp doctor
+  ./jp environment create
+  ./jp environment up|status|down|tools-up|tools-down|access
+  ./jp menu
+  ./jp down
+  ./jp cleanup previous-candidates
+  ./jp reset --confirm-destroy-data
+  ./jp help
+
+PowerShell:
+  .\jp.ps1 generate all
+
+Proyectos oficiales del MVP:
+  - WordPress;
+  - WooCommerce sobre la misma instancia WordPress, con datos demo;
+  - JP Service Store con Bagisto v2.3.19.
+EOF
+}
+
+
+
+
+random_hex() {
+    local bytes="${1:-18}"
+
+    if command -v openssl >/dev/null 2>&1; then
+        openssl rand -hex "${bytes}"
+        return
+    fi
+
+    od -An -N "${bytes}" -tx1 /dev/urandom | tr -d ' \n'
+}
+
+random_laravel_key() {
+    if command -v openssl >/dev/null 2>&1; then
+        printf 'base64:%s' "$(
+            openssl rand -base64 32 | tr -d '\r\n'
+        )"
+        return
+    fi
+
+    fail "OpenSSL es necesario para generar APP_KEY."
+}
+
+read_env_value() {
+    local env_file="$1"
+    local key="$2"
+
+    awk -F= -v key="${key}" '
+        $1 == key {
+            value = substr($0, index($0, "=") + 1)
+            sub(/\r$/, "", value)
+            gsub(/^"|"$/, "", value)
+            print value
+            exit
+        }
+    ' "${env_file}"
+}
+
+require_env_value() {
+    local env_file="$1"
+    local key="$2"
+    local value
+
+    value="$(read_env_value "${env_file}" "${key}")"
+
+    [[ -n "${value}" ]] \
+        || fail "Falta ${key} en ${env_file}."
+
+    printf '%s' "${value}"
+}
+
+require_env_key() {
+    local env_file="$1"
+    local key="$2"
+
+    grep -q "^${key}=" "${env_file}" \
+        || fail "Falta la clave ${key} en ${env_file}."
+
+    read_env_value "${env_file}" "${key}"
+}
+
+contract_keys() {
+    local scope="$1"
+
+    [[ -f "${ENV_CONTRACT}" ]] \
+        || fail "No existe el contrato de variables: ${ENV_CONTRACT}"
+
+    awk -F'|' -v scope="${scope}" '
+        $0 !~ /^#/ && NF == 3 && $1 == scope {
+            print $3
+        }
+    ' "${ENV_CONTRACT}"
+}
+
+contract_mode() {
+    local scope="$1"
+    local key="$2"
+
+    awk -F'|' -v scope="${scope}" -v key="${key}" '
+        $0 !~ /^#/ && NF == 3 && $1 == scope && $3 == key {
+            print $2
+            exit
+        }
+    ' "${ENV_CONTRACT}"
+}
+
+count_env_key() {
+    local env_file="$1"
+    local key="$2"
+
+    awk -F= -v key="${key}" '
+        $1 == key {
+            count += 1
+        }
+        END {
+            print count + 0
+        }
+    ' "${env_file}"
+}
+
+validate_env_key() {
+    local env_file="$1"
+    local scope="$2"
+    local key="$3"
+    local mode count value
+
+    mode="$(contract_mode "${scope}" "${key}")"
+
+    [[ -n "${mode}" ]] \
+        || fail "La variable ${key} no tiene modo en el contrato ${scope}."
+
+    count="$(count_env_key "${env_file}" "${key}")"
+
+    [[ "${count}" == "1" ]] \
+        || fail "La variable ${key} debe aparecer exactamente una vez en ${env_file}; apariciones: ${count}."
+
+    value="$(read_env_value "${env_file}" "${key}")"
+
+    case "${mode}" in
+        required)
+            [[ -n "${value}" ]] \
+                || fail "La variable ${key} está definida pero vacía en ${env_file}."
+            ;;
+        allow-empty)
+            ;;
+        *)
+            fail "Modo de contrato inválido para ${key}: ${mode}"
+            ;;
+    esac
+}
+
+validate_env_file_contract() {
+    local env_file="$1"
+    local scope="$2"
+    local exact="${3:-true}"
+
+    [[ -f "${env_file}" ]] \
+        || fail "No existe el archivo de variables ${env_file}."
+
+    local key
+    while IFS= read -r key; do
+        [[ -z "${key}" ]] && continue
+        validate_env_key "${env_file}" "${scope}" "${key}"
+    done < <(contract_keys "${scope}")
+
+    if [[ "${exact}" == "true" ]]; then
+        local line candidate expected=false
+
+        while IFS= read -r line || [[ -n "${line}" ]]; do
+            line="${line%$'\r'}"
+
+            [[ -z "${line}" ]] && continue
+            [[ "${line}" == \#* ]] && continue
+
+            [[ "${line}" == *=* ]] \
+                || fail "Línea inválida sin '=' en ${env_file}."
+
+            candidate="${line%%=*}"
+
+            [[ "${candidate}" =~ ^[A-Z][A-Z0-9_]*$ ]] \
+                || fail "Nombre de variable inválido en ${env_file}: ${candidate}"
+
+            expected=false
+
+            while IFS= read -r key; do
+                if [[ "${candidate}" == "${key}" ]]; then
+                    expected=true
+                    break
+                fi
+            done < <(contract_keys "${scope}")
+
+            [[ "${expected}" == "true" ]] \
+                || fail "Variable no declarada en el contrato ${scope}: ${candidate}"
+        done < "${env_file}"
+    fi
+}
+
+write_env_projection() {
+    local source_file="$1"
+    local target_file="$2"
+    local scope="$3"
+    local key value
+
+    validate_env_file_contract "${source_file}" "canonical" true
+
+    : > "${target_file}"
+
+    while IFS= read -r key; do
+        [[ -z "${key}" ]] && continue
+
+        validate_env_key "${source_file}" "canonical" "${key}"
+        value="$(read_env_value "${source_file}" "${key}")"
+
+        printf '%s=%s\n' "${key}" "${value}" >> "${target_file}"
+    done < <(contract_keys "${scope}")
+
+    chmod 600 "${target_file}"
+
+    validate_env_projection "${source_file}" "${target_file}" "${scope}"
+}
+
+validate_env_projection() {
+    local source_file="$1"
+    local target_file="$2"
+    local scope="$3"
+    local key source_value target_value
+
+    validate_env_file_contract "${target_file}" "${scope}" true
+
+    while IFS= read -r key; do
+        [[ -z "${key}" ]] && continue
+
+        source_value="$(read_env_value "${source_file}" "${key}")"
+        target_value="$(read_env_value "${target_file}" "${key}")"
+
+        [[ "${source_value}" == "${target_value}" ]] \
+            || fail "La variable ${key} no fue propagada fielmente a ${target_file}."
+    done < <(contract_keys "${scope}")
+}
+
+validate_numeric_port() {
+    local env_file="$1"
+    local key="$2"
+    local value
+
+    value="$(require_env_value "${env_file}" "${key}")"
+
+    [[ "${value}" =~ ^[0-9]+$ ]] \
+        || fail "${key} debe ser un puerto numérico."
+
+    (( value >= 1 && value <= 65535 )) \
+        || fail "${key} está fuera del rango 1-65535."
+}
+
+validate_http_url() {
+    local env_file="$1"
+    local key="$2"
+    local value
+
+    value="$(require_env_value "${env_file}" "${key}")"
+
+    [[ "${value}" =~ ^https?://[^[:space:]]+$ ]] \
+        || fail "${key} no contiene una URL HTTP válida."
+}
+
+validate_email_value() {
+    local env_file="$1"
+    local key="$2"
+    local value
+
+    value="$(require_env_value "${env_file}" "${key}")"
+
+    [[ "${value}" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]] \
+        || fail "${key} no contiene un correo válido."
+}
+
+validate_canonical_semantics() {
+    local env_file="$1"
+
+    validate_numeric_port "${env_file}" "WORDPRESS_PORT"
+    validate_numeric_port "${env_file}" "SERVICE_STORE_PORT"
+    validate_numeric_port "${env_file}" "DB_PORT"
+    validate_numeric_port "${env_file}" "MAIL_PORT"
+    validate_numeric_port "${env_file}" "PHPMYADMIN_PORT"
+    validate_numeric_port "${env_file}" "MAILPIT_UI_PORT"
+    validate_numeric_port "${env_file}" "MAILPIT_SMTP_PORT"
+
+    validate_http_url "${env_file}" "WORDPRESS_URL"
+    validate_http_url "${env_file}" "APP_URL"
+    validate_http_url "${env_file}" "ASSET_URL"
+
+    validate_email_value "${env_file}" "WORDPRESS_ADMIN_EMAIL"
+    validate_email_value "${env_file}" "MAIL_FROM_ADDRESS"
+    validate_email_value "${env_file}" "ADMIN_EMAIL"
+
+    local app_url asset_url service_port
+    local wordpress_url wordpress_port
+    local app_debug app_key db_prefix
+
+    app_url="$(require_env_value "${env_file}" "APP_URL")"
+    asset_url="$(require_env_value "${env_file}" "ASSET_URL")"
+    service_port="$(require_env_value "${env_file}" "SERVICE_STORE_PORT")"
+
+    [[ "${app_url}" == "${asset_url}" ]] \
+        || fail "APP_URL y ASSET_URL deben usar el mismo origen público en el piloto."
+
+    [[ "${app_url}" == "http://localhost:${service_port}" ]] \
+        || fail "APP_URL debe corresponder a SERVICE_STORE_PORT."
+
+    wordpress_url="$(require_env_value "${env_file}" "WORDPRESS_URL")"
+    wordpress_port="$(require_env_value "${env_file}" "WORDPRESS_PORT")"
+
+    [[ "${wordpress_url}" == "http://localhost:${wordpress_port}" ]] \
+        || fail "WORDPRESS_URL debe corresponder a WORDPRESS_PORT."
+
+    app_debug="$(require_env_value "${env_file}" "APP_DEBUG")"
+
+    [[ "${app_debug}" == "true" || "${app_debug}" == "false" ]] \
+        || fail "APP_DEBUG debe ser true o false."
+
+    app_key="$(require_env_value "${env_file}" "APP_KEY")"
+
+    [[ "${app_key}" == base64:* ]] \
+        || fail "APP_KEY debe usar el formato base64 de Laravel."
+
+    db_prefix="$(require_env_key "${env_file}" "DB_PREFIX")"
+
+    [[ "${#db_prefix}" -le 4 ]] \
+        || fail "DB_PREFIX no puede superar cuatro caracteres."
+
+    [[ -z "${db_prefix}" || "${db_prefix}" =~ ^[a-zA-Z0-9_]+$ ]] \
+        || fail "DB_PREFIX contiene caracteres inválidos."
+}
+
+validate_all_environment_files() {
+    ensure_runtime_config
+
+    validate_env_file_contract "${RUNTIME_ENV}" "canonical" true
+    validate_canonical_semantics "${RUNTIME_ENV}"
+
+    [[ ! -f "${SHARED_MYSQL_ENV}" ]] \
+        || validate_env_projection \
+            "${RUNTIME_ENV}" "${SHARED_MYSQL_ENV}" "mysql"
+
+    [[ ! -f "${WORDPRESS_RUNTIME_ENV}" ]] \
+        || validate_env_projection \
+            "${RUNTIME_ENV}" "${WORDPRESS_RUNTIME_ENV}" "wordpress"
+
+    [[ ! -f "${SERVICE_STORE_RUNTIME_ENV}" ]] \
+        || validate_env_projection \
+            "${RUNTIME_ENV}" "${SERVICE_STORE_RUNTIME_ENV}" "service-store"
+
+    log "Contrato de variables validado completamente."
+}
+
+
+
+
+
+
+assert_port_available() {
+    local port="$1"
+    shift
+
+    local used_by
+    used_by="$(
+        docker container ls \
+            --filter "publish=${port}" \
+            --format '{{.Names}}'
+    )"
+
+    [[ -z "${used_by}" ]] && return
+
+    local container allowed
+    while IFS= read -r container; do
+        [[ -z "${container}" ]] && continue
+        allowed=false
+
+        for candidate in "$@"; do
+            if [[ "${container}" == "${candidate}" ]]; then
+                allowed=true
+                break
+            fi
+        done
+
+        if [[ "${allowed}" != "true" ]]; then
+            fail "El puerto ${port} está ocupado por ${container}. Use './jp cleanup previous-candidates' si pertenece a una prueba anterior."
+        fi
+    done <<< "${used_by}"
+}
+
+validate_ports() {
+    ensure_runtime_config
+
+    local phpmyadmin_container mailpit_container
+    local wordpress_container service_store_container
+
+    phpmyadmin_container="$(
+        require_env_value "${RUNTIME_ENV}" "PHPMYADMIN_CONTAINER_NAME"
+    )"
+    mailpit_container="$(
+        require_env_value "${RUNTIME_ENV}" "MAILPIT_CONTAINER_NAME"
+    )"
+    wordpress_container="$(
+        require_env_value "${RUNTIME_ENV}" "WORDPRESS_CONTAINER_NAME"
+    )"
+    service_store_container="$(
+        require_env_value "${RUNTIME_ENV}" "SERVICE_STORE_CONTAINER_NAME"
+    )"
+
+    assert_port_available 8080 "${wordpress_container}"
+    assert_port_available 8081 "${phpmyadmin_container}"
+    assert_port_available 8082 "${service_store_container}"
+    assert_port_available 8025 "${mailpit_container}"
+    assert_port_available 1025 "${mailpit_container}"
+}
+
+wait_for_mysql_container_health() {
+    local mysql_container
+    mysql_container="$(
+        require_env_value "${RUNTIME_ENV}" "MYSQL_CONTAINER_NAME"
+    )"
+
+    local attempts=0
+    local health=""
+
+    until [[ "${health}" == "healthy" ]]; do
+        attempts=$((attempts + 1))
+
+        if [[ "${attempts}" -gt 120 ]]; then
+            shared_compose logs mysql
+            fail "MySQL no alcanzó el estado healthy."
+        fi
+
+        health="$(
+            docker inspect \
+                --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}starting{{end}}' \
+                "${mysql_container}" 2>/dev/null || true
+        )"
+
+        sleep 2
+    done
+}
+
+verify_database_access() {
+    local database="$1"
+    local username="$2"
+    local password="$3"
+
+    local network
+    network="$(
+        require_env_value "${RUNTIME_ENV}" "SHARED_NETWORK_NAME"
+    )"
+
+    local attempts=0
+
+    until docker run --rm \
+        --network "${network}" \
+        -e MYSQL_PWD="${password}" \
+        mysql:8.4 \
+        mysql \
+            --protocol=TCP \
+            --host=mysql \
+            --port=3306 \
+            --user="${username}" \
+            --database="${database}" \
+            --execute="SELECT DATABASE(), CURRENT_USER();" \
+            --silent >/dev/null 2>&1; do
+
+        attempts=$((attempts + 1))
+
+        if [[ "${attempts}" -gt 120 ]]; then
+            shared_compose logs mysql
+            fail "La base ${database} o su usuario ${username} no quedaron disponibles."
+        fi
+
+        sleep 2
+    done
+}
+
+verify_database_contracts() {
+    local wordpress_db wordpress_user wordpress_password
+    local service_db service_user service_password
+
+    wordpress_db="$(
+        require_env_value "${RUNTIME_ENV}" "WORDPRESS_DB_NAME"
+    )"
+    wordpress_user="$(
+        require_env_value "${RUNTIME_ENV}" "WORDPRESS_DB_USER"
+    )"
+    wordpress_password="$(
+        require_env_value "${RUNTIME_ENV}" "WORDPRESS_DB_PASSWORD"
+    )"
+
+    service_db="$(
+        require_env_value "${RUNTIME_ENV}" "DB_DATABASE"
+    )"
+    service_user="$(
+        require_env_value "${RUNTIME_ENV}" "DB_USERNAME"
+    )"
+    service_password="$(
+        require_env_value "${RUNTIME_ENV}" "DB_PASSWORD"
+    )"
+
+    log "Verificando contrato de base de datos de WordPress..."
+    verify_database_access \
+        "${wordpress_db}" \
+        "${wordpress_user}" \
+        "${wordpress_password}"
+
+    log "Verificando contrato de base de datos de JP Service Store..."
+    verify_database_access \
+        "${service_db}" \
+        "${service_user}" \
+        "${service_password}"
+
+    log "Bases y usuarios verificados."
+}
+
+
+
+copy_template_once() {
+    local template_dir="$1"
+    local destination="$2"
+    local marker="$3"
+
+    mkdir -p "${destination}"
+
+    if [[ -f "${destination}/${marker}" ]]; then
+        return
+    fi
+
+    if find "${destination}" -mindepth 1 -maxdepth 1 | grep -q .; then
+        fail "La carpeta ${destination} existe y no fue creada por el generador."
+    fi
+
+    cp -a "${template_dir}/." "${destination}/"
+    printf 'generated-by=jp-engineering-framework\n' \
+        > "${destination}/${marker}"
+}
+
+render_wordpress_compose() {
+    local compose_project container_name volume_name network_name
+    local port
+
+    compose_project="$(
+        require_env_value "${RUNTIME_ENV}" "WORDPRESS_COMPOSE_PROJECT"
+    )"
+    container_name="$(
+        require_env_value "${RUNTIME_ENV}" "WORDPRESS_CONTAINER_NAME"
+    )"
+    volume_name="$(
+        require_env_value "${RUNTIME_ENV}" "WORDPRESS_VOLUME_NAME"
+    )"
+    network_name="$(
+        require_env_value "${RUNTIME_ENV}" "SHARED_NETWORK_NAME"
+    )"
+    port="$(
+        require_env_value "${RUNTIME_ENV}" "WORDPRESS_PORT"
+    )"
+
+    sed \
+        -e "s|__WORDPRESS_COMPOSE_PROJECT__|${compose_project}|g" \
+        -e "s|__WORDPRESS_CONTAINER_NAME__|${container_name}|g" \
+        -e "s|__WORDPRESS_VOLUME_NAME__|${volume_name}|g" \
+        -e "s|__SHARED_NETWORK_NAME__|${network_name}|g" \
+        -e "s|__WORDPRESS_PORT__|${port}|g" \
+        "${WORDPRESS_DIR}/compose.yml.tpl" \
+        > "${WORDPRESS_DIR}/compose.yml"
+
+    rm -f "${WORDPRESS_DIR}/compose.yml.tpl"
+}
+
+render_service_store_compose() {
+    local compose_project container_name network_name port
+    local vendor_volume node_volume shop_node_volume admin_node_volume
+    local storage_volume cache_volume
+
+    compose_project="$(
+        require_env_value "${RUNTIME_ENV}" "SERVICE_STORE_COMPOSE_PROJECT"
+    )"
+    container_name="$(
+        require_env_value "${RUNTIME_ENV}" "SERVICE_STORE_CONTAINER_NAME"
+    )"
+    network_name="$(
+        require_env_value "${RUNTIME_ENV}" "SHARED_NETWORK_NAME"
+    )"
+    port="$(
+        require_env_value "${RUNTIME_ENV}" "SERVICE_STORE_PORT"
+    )"
+    vendor_volume="$(
+        require_env_value "${RUNTIME_ENV}" "SERVICE_STORE_VENDOR_VOLUME"
+    )"
+    node_volume="$(
+        require_env_value "${RUNTIME_ENV}" "SERVICE_STORE_NODE_VOLUME"
+    )"
+    shop_node_volume="$(
+        require_env_value "${RUNTIME_ENV}" "SERVICE_STORE_SHOP_NODE_VOLUME"
+    )"
+    admin_node_volume="$(
+        require_env_value "${RUNTIME_ENV}" "SERVICE_STORE_ADMIN_NODE_VOLUME"
+    )"
+    storage_volume="$(
+        require_env_value "${RUNTIME_ENV}" "SERVICE_STORE_STORAGE_VOLUME"
+    )"
+    cache_volume="$(
+        require_env_value "${RUNTIME_ENV}" "SERVICE_STORE_CACHE_VOLUME"
+    )"
+
+    sed \
+        -e "s|__SERVICE_STORE_COMPOSE_PROJECT__|${compose_project}|g" \
+        -e "s|__SERVICE_STORE_CONTAINER_NAME__|${container_name}|g" \
+        -e "s|__SHARED_NETWORK_NAME__|${network_name}|g" \
+        -e "s|__SERVICE_STORE_PORT__|${port}|g" \
+        -e "s|__SERVICE_STORE_VENDOR_VOLUME__|${vendor_volume}|g" \
+        -e "s|__SERVICE_STORE_NODE_VOLUME__|${node_volume}|g" \
+        -e "s|__SERVICE_STORE_SHOP_NODE_VOLUME__|${shop_node_volume}|g" \
+        -e "s|__SERVICE_STORE_ADMIN_NODE_VOLUME__|${admin_node_volume}|g" \
+        -e "s|__SERVICE_STORE_STORAGE_VOLUME__|${storage_volume}|g" \
+        -e "s|__SERVICE_STORE_CACHE_VOLUME__|${cache_volume}|g" \
+        "${SERVICE_STORE_DIR}/compose.yml.tpl" \
+        > "${SERVICE_STORE_DIR}/compose.yml"
+
+    rm -f "${SERVICE_STORE_DIR}/compose.yml.tpl"
+}
+
+
+
+
+
+
+
+
+
+
+
+require_curl() {
+    command -v curl >/dev/null 2>&1 \
+        || fail "curl no está disponible para las verificaciones HTTP."
+}
+
+container_state() {
+    local container="$1"
+
+    docker inspect \
+        --format '{{.State.Status}}' \
+        "${container}" 2>/dev/null || true
+}
+
+container_health() {
+    local container="$1"
+
+    docker inspect \
+        --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' \
+        "${container}" 2>/dev/null || true
+}
+
+require_container_running() {
+    local container="$1"
+    local label="$2"
+    local state
+
+    state="$(container_state "${container}")"
+
+    [[ "${state}" == "running" ]] \
+        || fail "${label} no está en ejecución: ${container} (${state:-ausente})."
+}
+
+require_container_healthy() {
+    local container="$1"
+    local label="$2"
+    local health
+
+    health="$(container_health "${container}")"
+
+    [[ "${health}" == "healthy" ]] \
+        || fail "${label} no está healthy: ${container} (${health:-ausente})."
+}
+
+mysql_scalar() {
+    local database="$1"
+    local username="$2"
+    local password="$3"
+    local query="$4"
+    local network
+
+    network="$(require_env_value "${RUNTIME_ENV}" "SHARED_NETWORK_NAME")"
+
+    docker run --rm \
+        --network "${network}" \
+        -e MYSQL_PWD="${password}" \
+        mysql:8.4 \
+        mysql \
+            --protocol=TCP \
+            --host=mysql \
+            --port=3306 \
+            --user="${username}" \
+            --database="${database}" \
+            --batch \
+            --skip-column-names \
+            --execute="${query}"
+}
+
+verify_pilot() {
+    require_docker
+    require_curl
+    validate_all_environment_files
+
+    [[ -f "${SHARED_COMPOSE}" ]] \
+        || fail "La infraestructura compartida no ha sido generada."
+    [[ -f "${WORDPRESS_DIR}/compose.yml" ]] \
+        || fail "WordPress no ha sido generado."
+    [[ -f "${SERVICE_STORE_DIR}/compose.yml" ]] \
+        || fail "JP Service Store no ha sido generado."
+
+    local mysql_container phpmyadmin_container mailpit_container
+    local wordpress_container service_store_container
+
+    mysql_container="$(require_env_value "${RUNTIME_ENV}" "MYSQL_CONTAINER_NAME")"
+    phpmyadmin_container="$(require_env_value "${RUNTIME_ENV}" "PHPMYADMIN_CONTAINER_NAME")"
+    mailpit_container="$(require_env_value "${RUNTIME_ENV}" "MAILPIT_CONTAINER_NAME")"
+    wordpress_container="$(require_env_value "${RUNTIME_ENV}" "WORDPRESS_CONTAINER_NAME")"
+    service_store_container="$(require_env_value "${RUNTIME_ENV}" "SERVICE_STORE_CONTAINER_NAME")"
+
+    require_container_healthy "${mysql_container}" "MySQL"
+    require_container_running "${phpmyadmin_container}" "phpMyAdmin"
+    require_container_healthy "${mailpit_container}" "Mailpit"
+    require_container_running "${wordpress_container}" "WordPress"
+    require_container_healthy "${service_store_container}" "JP Service Store"
+
+    local wordpress_url app_url admin_url homepage siteurl
+
+    wordpress_url="$(require_env_value "${RUNTIME_ENV}" "WORDPRESS_URL")"
+    app_url="$(require_env_value "${RUNTIME_ENV}" "APP_URL")"
+    admin_url="${app_url}/$(require_env_value "${RUNTIME_ENV}" "APP_ADMIN_URL")/login"
+
+    curl -fsS "${wordpress_url}" >/dev/null \
+        || fail "WordPress no responde por HTTP: ${wordpress_url}"
+
+    homepage="$(curl -fsS "${app_url}")" \
+        || fail "JP Service Store no responde por HTTP: ${app_url}"
+
+    curl -fsS "${admin_url}" >/dev/null \
+        || fail "Bagisto Admin no responde por HTTP: ${admin_url}"
+
+    grep -F "${app_url}/themes/shop/default/build/" <<< "${homepage}" >/dev/null \
+        || fail "La Home no utiliza el origen público correcto para Shop."
+
+    if grep -Eq 'https?://localhost/(themes|build)/' <<< "${homepage}"; then
+        fail "La Home contiene assets absolutos que perdieron el puerto público."
+    fi
+
+    wp_cli core is-installed >/dev/null \
+        || fail "WordPress no está instalado."
+
+    siteurl="$(wp_cli option get siteurl)"
+
+    [[ "${siteurl}" == "${wordpress_url}" ]] \
+        || fail "WordPress siteurl no coincide con WORDPRESS_URL."
+
+    docker_exec_linux "${service_store_container}" \
+        php artisan service-store:check >/dev/null \
+        || fail "El paquete JPEF/ServiceStore no superó su comprobación."
+
+    log "PILOT_VERIFIED — WordPress, Storefront, Admin e infraestructura aprobados."
+}
+
+write_idempotency_sentinels() {
+    local token="$1"
+    local service_db service_user service_password
+
+    wp_cli option update \
+        jpef_idempotency_sentinel \
+        "${token}" \
+        --autoload=no >/dev/null
+
+    service_db="$(require_env_value "${RUNTIME_ENV}" "DB_DATABASE")"
+    service_user="$(require_env_value "${RUNTIME_ENV}" "DB_USERNAME")"
+    service_password="$(require_env_value "${RUNTIME_ENV}" "DB_PASSWORD")"
+
+    mysql_scalar \
+        "${service_db}" \
+        "${service_user}" \
+        "${service_password}" \
+        "CREATE TABLE IF NOT EXISTS jpef_idempotency_sentinels (id TINYINT UNSIGNED PRIMARY KEY, token CHAR(32) NOT NULL, verified_at TIMESTAMP NULL); INSERT INTO jpef_idempotency_sentinels (id, token, verified_at) VALUES (1, '${token}', NOW()) ON DUPLICATE KEY UPDATE token=VALUES(token), verified_at=VALUES(verified_at);" \
+        >/dev/null
+}
+
+verify_idempotency_sentinels() {
+    local token="$1"
+    local service_db service_user service_password
+    local wordpress_token service_token
+
+    wordpress_token="$(wp_cli option get jpef_idempotency_sentinel)"
+
+    [[ "${wordpress_token}" == "${token}" ]] \
+        || fail "WordPress perdió el sentinel de idempotencia."
+
+    service_db="$(require_env_value "${RUNTIME_ENV}" "DB_DATABASE")"
+    service_user="$(require_env_value "${RUNTIME_ENV}" "DB_USERNAME")"
+    service_password="$(require_env_value "${RUNTIME_ENV}" "DB_PASSWORD")"
+
+    service_token="$(
+        mysql_scalar \
+            "${service_db}" \
+            "${service_user}" \
+            "${service_password}" \
+            "SELECT token FROM jpef_idempotency_sentinels WHERE id=1;"
+    )"
+
+    [[ "${service_token}" == "${token}" ]] \
+        || fail "JP Service Store perdió el sentinel de idempotencia."
+}
+
+collect_idempotency_fingerprint() {
+    local destination="$1"
+    local service_db service_user service_password
+    local service_store_container
+
+    service_db="$(require_env_value "${RUNTIME_ENV}" "DB_DATABASE")"
+    service_user="$(require_env_value "${RUNTIME_ENV}" "DB_USERNAME")"
+    service_password="$(require_env_value "${RUNTIME_ENV}" "DB_PASSWORD")"
+    service_store_container="$(require_env_value "${RUNTIME_ENV}" "SERVICE_STORE_CONTAINER_NAME")"
+
+    {
+        printf 'instance=%s\n' "$(require_env_value "${RUNTIME_ENV}" "JPEF_INSTANCE_ID")"
+        printf 'network=%s\n' "$(require_env_value "${RUNTIME_ENV}" "SHARED_NETWORK_NAME")"
+        printf 'mysql_volume=%s\n' "$(require_env_value "${RUNTIME_ENV}" "MYSQL_VOLUME_NAME")"
+        printf 'wordpress_volume=%s\n' "$(require_env_value "${RUNTIME_ENV}" "WORDPRESS_VOLUME_NAME")"
+        printf 'service_storage_volume=%s\n' "$(require_env_value "${RUNTIME_ENV}" "SERVICE_STORE_STORAGE_VOLUME")"
+        printf 'wordpress_siteurl=%s\n' "$(wp_cli option get siteurl)"
+        printf 'wordpress_blogname=%s\n' "$(wp_cli option get blogname)"
+        printf 'wordpress_users=%s\n' "$(wp_cli user list --format=count)"
+        printf 'wordpress_posts=%s\n' "$(wp_cli post list --post_type=any --post_status=any --format=count)"
+        printf 'bagisto_migrations=%s\n' "$(mysql_scalar "${service_db}" "${service_user}" "${service_password}" 'SELECT COUNT(*) FROM migrations;')"
+        printf 'bagisto_admins=%s\n' "$(mysql_scalar "${service_db}" "${service_user}" "${service_password}" 'SELECT COUNT(*) FROM admins;')"
+        printf 'bagisto_channels=%s\n' "$(mysql_scalar "${service_db}" "${service_user}" "${service_password}" 'SELECT COUNT(*) FROM channels;')"
+        printf 'bagisto_locales=%s\n' "$(mysql_scalar "${service_db}" "${service_user}" "${service_password}" 'SELECT COUNT(*) FROM locales;')"
+        printf 'bagisto_currencies=%s\n' "$(mysql_scalar "${service_db}" "${service_user}" "${service_password}" 'SELECT COUNT(*) FROM currencies;')"
+        printf 'bagisto_products=%s\n' "$(mysql_scalar "${service_db}" "${service_user}" "${service_password}" 'SELECT COUNT(*) FROM products;')"
+        printf 'service_store_marker=%s\n' "$(docker_exec_linux "${service_store_container}" sh -ec 'cat /var/www/html/storage/.jpef-service-store-installed')"
+    } > "${destination}"
+}
+
+verify_idempotency() {
+    verify_pilot
+
+    local reports_dir report timestamp token before_file after_file
+    reports_dir="${RUNTIME_ROOT}/reports"
+    mkdir -p "${reports_dir}"
+
+    timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
+    report="${reports_dir}/idempotency-${timestamp}.txt"
+    before_file="$(mktemp)"
+    after_file="$(mktemp)"
+    token="$(random_hex 16)"
+
+    trap 'rm -f "${before_file:-}" "${after_file:-}"' RETURN
+
+    write_idempotency_sentinels "${token}"
+    collect_idempotency_fingerprint "${before_file}"
+
+    log "Ejecutando segunda generación no destructiva..."
+    generate_target all
+
+    verify_pilot
+    verify_idempotency_sentinels "${token}"
+    collect_idempotency_fingerprint "${after_file}"
+
+    if ! diff -u "${before_file}" "${after_file}" > "${report}.diff"; then
+        {
+            printf 'result=FAILED\n'
+            printf 'generator_version=%s\n' "${GENERATOR_VERSION}"
+            printf 'timestamp_utc=%s\n' "${timestamp}"
+            printf 'reason=fingerprint_changed\n'
+            printf 'diff=%s\n' "${report}.diff"
+        } > "${report}"
+
+        fail "La segunda generación alteró el fingerprint. Revise ${report}.diff"
+    fi
+
+    rm -f "${report}.diff"
+
+    {
+        printf 'result=PASSED\n'
+        printf 'generator_version=%s\n' "${GENERATOR_VERSION}"
+        printf 'timestamp_utc=%s\n' "${timestamp}"
+        printf 'instance_id=%s\n' "$(require_env_value "${RUNTIME_ENV}" "JPEF_INSTANCE_ID")"
+        printf 'wordpress_sentinel=preserved\n'
+        printf 'service_store_sentinel=preserved\n'
+        printf 'fingerprint=unchanged\n'
+        printf 'data_destroyed=false\n'
+    } > "${report}"
+
+    log "IDEMPOTENCY_VERIFIED — segunda generación no destructiva aprobada."
+    log "Reporte: ${report}"
+}
+
+verify_release() {
+    validate_all_environment_files
+    verify_pilot
+    verify_idempotency
+
+    log "RELEASE_VERIFIED — todos los gates automatizados fueron aprobados."
+}
+
+
+
+current_compose_projects() {
+    if [[ ! -f "${RUNTIME_ENV}" ]]; then
+        return
+    fi
+
+    printf '%s\n' \
+        "$(read_env_value "${RUNTIME_ENV}" "SHARED_COMPOSE_PROJECT")" \
+        "$(read_env_value "${RUNTIME_ENV}" "WORDPRESS_COMPOSE_PROJECT")" \
+        "$(read_env_value "${RUNTIME_ENV}" "SERVICE_STORE_COMPOSE_PROJECT")"
+}
+
+is_current_project() {
+    local project="$1"
+    local current
+
+    while IFS= read -r current; do
+        [[ -z "${current}" ]] && continue
+        [[ "${project}" == "${current}" ]] && return 0
+    done < <(current_compose_projects)
+
+    return 1
+}
+
+cleanup_previous_candidates() {
+    require_docker
+
+    log "Buscando recursos de candidatos anteriores..."
+
+    local id project
+
+    while IFS='|' read -r id project; do
+        [[ -z "${id}" ]] && continue
+        [[ "${project}" == jpef-* ]] || continue
+        is_current_project "${project}" && continue
+        docker rm -f "${id}" >/dev/null
+    done < <(
+        docker container ls -aq \
+            --format '{{.ID}}|{{.Label "com.docker.compose.project"}}'
+    )
+
+    local volume
+    while IFS= read -r volume; do
+        [[ -z "${volume}" ]] && continue
+
+        project="$(
+            docker volume inspect "${volume}" \
+                --format '{{index .Labels "com.docker.compose.project"}}' \
+                2>/dev/null || true
+        )"
+
+        [[ "${project}" == jpef-* ]] || continue
+        is_current_project "${project}" && continue
+        docker volume rm "${volume}" >/dev/null 2>&1 || true
+    done < <(docker volume ls -q)
+
+    local network
+    while IFS= read -r network; do
+        [[ -z "${network}" ]] && continue
+
+        project="$(
+            docker network inspect "${network}" \
+                --format '{{index .Labels "com.docker.compose.project"}}' \
+                2>/dev/null || true
+        )"
+
+        [[ "${project}" == jpef-* ]] || continue
+        is_current_project "${project}" && continue
+        docker network rm "${network}" >/dev/null 2>&1 || true
+    done < <(docker network ls -q)
+
+    docker rm -f \
+        jpef_mysql \
+        jpef_phpmyadmin \
+        jpef_mailpit \
+        jhonpizarro_wordpress \
+        jp_service_store_app \
+        >/dev/null 2>&1 || true
+
+    docker volume rm jpef_mysql_data >/dev/null 2>&1 || true
+    docker network rm jpef_shared_network >/dev/null 2>&1 || true
+
+    log "Recursos de candidatos anteriores eliminados."
+}
+
+reset_current_instance() {
+    local confirmation="${1:-}"
+
+    [[ "${confirmation}" == "--confirm-destroy-data" ]] \
+        || fail "Para destruir la instancia actual use: ./jp reset --confirm-destroy-data"
+
+    require_docker
+
+    stop_all || true
+
+    if [[ -f "${RUNTIME_ENV}" ]]; then
+        local volumes=(
+            "$(read_env_value "${RUNTIME_ENV}" "MYSQL_VOLUME_NAME")"
+            "$(read_env_value "${RUNTIME_ENV}" "WORDPRESS_VOLUME_NAME")"
+            "$(read_env_value "${RUNTIME_ENV}" "SERVICE_STORE_VENDOR_VOLUME")"
+            "$(read_env_value "${RUNTIME_ENV}" "SERVICE_STORE_NODE_VOLUME")"
+            "$(read_env_value "${RUNTIME_ENV}" "SERVICE_STORE_SHOP_NODE_VOLUME")"
+            "$(read_env_value "${RUNTIME_ENV}" "SERVICE_STORE_ADMIN_NODE_VOLUME")"
+            "$(read_env_value "${RUNTIME_ENV}" "SERVICE_STORE_STORAGE_VOLUME")"
+            "$(read_env_value "${RUNTIME_ENV}" "SERVICE_STORE_CACHE_VOLUME")"
+        )
+
+        local volume
+        for volume in "${volumes[@]}"; do
+            [[ -z "${volume}" ]] && continue
+            docker volume rm "${volume}" >/dev/null 2>&1 || true
+        done
+
+        local network
+        network="$(read_env_value "${RUNTIME_ENV}" "SHARED_NETWORK_NAME")"
+        [[ -z "${network}" ]] \
+            || docker network rm "${network}" >/dev/null 2>&1 || true
+    fi
+
+    rm -rf "${WORDPRESS_DIR}" "${SERVICE_STORE_DIR}" "${RUNTIME_ROOT}"
+    mkdir -p "${PROJECTS_ROOT}" "${RUNTIME_ROOT}"
+    : > "${PROJECTS_ROOT}/.gitkeep"
+    : > "${RUNTIME_ROOT}/.gitkeep"
+
+    log "Instancia actual eliminada. Todos sus datos locales fueron destruidos."
+}
+
+
+source "$SCRIPT_DIR/../core/requirements.sh"
+source "$SCRIPT_DIR/../core/logger.sh"
+source "$SCRIPT_DIR/../menus/projects.sh"
+source "$SCRIPT_DIR/../generators/wordpress/install.sh"
+source "$SCRIPT_DIR/../generators/woocommerce/install.sh"
+source "$SCRIPT_DIR/../generators/bagisto/install.sh"
+source "$SCRIPT_DIR/../infrastructure/docker/services.sh"
+source "$SCRIPT_DIR/../environments/default.sh"
+source "$SCRIPT_DIR/../core/versions.sh"
+source "$SCRIPT_DIR/../core/profile.sh"
+source "$SCRIPT_DIR/../environments/custom.sh"
+source "$SCRIPT_DIR/../environments/admin-tools.sh"
+
+main() {
+    mkdir -p "${PROJECTS_ROOT}" "${RUNTIME_ROOT}"
+
+    local command="${1:-help}"
+    local target="${2:-}"
+
+    case "${command}" in
+        environment)
+            case "$target" in create) custom_environment;; up|status|down|tools-up|tools-down|access) custom_manage "$target";; *) fail "Use environment create|up|status|down";; esac
+            ;;
+        menu)
+            interactive_menu
+            ;;
+        doctor|diagnose)
+            doctor
+            ;;
+        generate)
+            require_docker
+            generate_target "${target}"
+            ;;
+        validate)
+            case "${target}" in
+                environment)
+                    validate_all_environment_files
+                    ;;
+                *)
+                    fail "Use: ./jp validate environment"
+                    ;;
+            esac
+            ;;
+        verify)
+            case "${target}" in
+                pilot)
+                    verify_pilot
+                    ;;
+                idempotency)
+                    verify_idempotency
+                    ;;
+                woocommerce)
+                    verify_woocommerce
+                    ;;
+                release)
+                    verify_release
+                    ;;
+                *)
+                    fail "Use: ./jp verify pilot|idempotency|woocommerce|release"
+                    ;;
+            esac
+            ;;
+        status)
+            show_status
+            ;;
+        down)
+            stop_all
+            ;;
+        cleanup)
+            case "${target}" in
+                previous-candidates)
+                    cleanup_previous_candidates
+                    ;;
+                *)
+                    fail "Use: ./jp cleanup previous-candidates"
+                    ;;
+            esac
+            ;;
+        reset)
+            reset_current_instance "${target}"
+            ;;
+        help|-h|--help)
+            usage
+            ;;
+        *)
+            usage
+            fail "Comando desconocido: ${command}"
+            ;;
+    esac
+}
+
+main "$@"

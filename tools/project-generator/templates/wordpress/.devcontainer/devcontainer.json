@@ -1,0 +1,20 @@
+{
+  "name": "Jhon Pizarro WordPress",
+  "dockerComposeFile": [
+    "../compose.yml"
+  ],
+  "service": "wordpress",
+  "workspaceFolder": "/var/www/html",
+  "shutdownAction": "stopCompose",
+  "remoteUser": "root",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-azuretools.vscode-docker",
+        "EditorConfig.EditorConfig",
+        "bmewburn.vscode-intelephense-client",
+        "WordPressBlocks.editorPlus"
+      ]
+    }
+  }
+}
