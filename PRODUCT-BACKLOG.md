@@ -173,3 +173,7 @@ Toda nueva idea incorporada al Product Backlog debe:
 - Aportar valor al Framework.
 - Poder convertirse en un proyecto o módulo.
 - Tener documentación asociada.
+
+## Candidato 2.0.0-rc.1
+
+Pendiente: ejecución completa en Windows y Docker, primera instalación y repetición con caché, checkout y persistencia HPOS, Bagisto con frontend y demo comercial, auditoría de las opciones 10 a 14 y perfil de proveedor para un marketplace real.

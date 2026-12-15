@@ -17,3 +17,7 @@ Un documento no se considera oficial hasta alcanzar el estado `Approved` y ser p
 ## Cambios estructurales
 
 Toda modificación a roles, dominios, taxonomías, estados o reglas globales requiere aprobación explícita.
+
+## Política operativa de candidatos, 2.0.0-rc.1
+
+Cada candidato se publica en una rama versionada de GitHub antes de las pruebas del usuario. La rama principal no se reemplaza durante esta validación. No declarar estable sin resultados reproducibles. No escribir secretos, datos de clientes, archivos de acceso ni logs en Git. Nunca limpiar ni reutilizar datos de un entorno sin aprobación específica.

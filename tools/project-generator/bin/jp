@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+FRAMEWORK_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+PROJECTS_ROOT="$FRAMEWORK_ROOT/03 Proyectos/generated"
+RUNTIME_ROOT="$FRAMEWORK_ROOT/runtime/project-generator"
+GENERATOR_VERSION=$(tr -d '\r\n' < "$SCRIPT_DIR/../VERSION")
+usage() {
+    printf 'JP Engineering Framework — Project Generator v%s\n\n' "$GENERATOR_VERSION"
+    cat <<'HELP'
+./jp menu | doctor | help
+./jp generate wordpress|woocommerce|bagisto
+./jp environment create|up|status|down|tools-up|tools-down|access
+./jp validate environment
+./jp verify wordpress|woocommerce
+./jp status | down
+Opciones pendientes de validación: laravel, php, node, environment, existing.
+Los antiguos comandos de Default, limpieza global y reset ya no están disponibles.
+HELP
+}
+for module in core/logger.sh core/requirements.sh core/versions.sh core/profile.sh core/ports.sh infrastructure/docker/reuse.sh environments/custom.sh infrastructure/docker/project-files.sh menus/projects.sh generators/wordpress/custom-install.sh generators/wordpress/verify-http.sh generators/woocommerce/custom-install.sh generators/bagisto/custom-install.sh environments/admin-tools.sh; do
+    source "$SCRIPT_DIR/../$module"
+done
+if [[ -f "$SCRIPT_DIR/../generators/wordpress/demo.sh" ]]; then
+    source "$SCRIPT_DIR/../generators/wordpress/demo.sh"
+fi
+
+# Un proceso Bash separado por operación conserva errexit y su propio trap.
+if [[ ${1:-} == --operation && ${JP_MENU_CHILD:-} == 1 ]]; then
+    shift
+    case "${1:-}" in
+        create) custom_environment;;
+        manage) environment_management_menu;;
+        *) exit 2;;
+    esac
+    exit
+fi
+main() {
+    local action="${1:-help}" target="${2:-}"
+    case "$action" in
+        menu) interactive_menu;;
+        doctor|diagnose) doctor;;
+        environment)
+            case "$target" in
+                create) custom_environment;;
+                up|status|down|tools-up|tools-down|access) custom_manage "$target";;
+                *) fail 'Use environment create|up|status|down|tools-up|tools-down|access';;
+            esac;;
+        generate)
+            case "$target" in wordpress|woocommerce|bagisto|service-store|laravel|php|node|environment|existing) custom_environment "$target";; *) fail 'Proyecto no soportado';; esac;;
+        validate)
+            [[ $target == environment ]] || fail 'Use validate environment'
+            custom_select; [[ -f "$custom_dir/compose.yml" && -f "$custom_dir/.env" ]] || fail 'Entorno Custom no encontrado'
+            require_docker; custom_compose config -q; printf 'Compose de %s válido.\n' "$custom_name";;
+        verify)
+            case "$target" in wordpress|woocommerce) ;; *) fail 'Use verify wordpress|woocommerce';; esac
+            custom_select; [[ -f "$custom_dir/project-target" ]] || fail 'Entorno Custom no encontrado'
+            local expected=1; [[ $target != woocommerce ]] || expected=2
+            [[ $(cat "$custom_dir/project-target") == "$expected" ]] || fail 'El tipo del proyecto seleccionado no coincide'
+            require_docker; custom_verify_http;;
+        status|down) custom_manage "$action";;
+        help|-h|--help) usage;;
+        *) usage; fail "Comando no disponible: $action";;
+    esac
+}
+case "${1:-help}" in
+    help|-h|--help) main "$@";;
+    *)
+        mkdir -p "$PROJECTS_ROOT" "$RUNTIME_ROOT/logs"
+        umask 077
+        logfile=$(mktemp "$RUNTIME_ROOT/logs/jp-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX.log")
+        chmod 600 "$logfile"
+        printf 'Log: %s\n' "$logfile"
+        # Preserve command status and terminal input. Do not use a conditional around main.
+        exec > >(tee -a "$logfile") 2>&1
+        started=$SECONDS
+        trap 'rc=$?; printf "\n[JP] salida=%d duracion_total=%ss\nLog: %s\n" "$rc" "$((SECONDS-started))" "$logfile"' EXIT
+        main "$@";;
+esac

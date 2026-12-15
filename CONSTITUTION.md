@@ -149,3 +149,7 @@ Nothing becomes part of the JP Engineering Framework without completing this lif
 Every task must have a single identified Source of Truth.
 
 No documentation, implementation, or decision may be created based on assumptions when an official source exists.
+
+## Aplicación al Project Generator 2.0.0-rc.1
+
+La automatización convierte conocimiento operativo en pasos repetibles y verificables. Las pruebas deben distinguir simulación de ejecución real; los proyectos conservan su aislamiento.

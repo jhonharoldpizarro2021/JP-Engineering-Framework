@@ -1,0 +1,220 @@
+# Motor comun de entornos Compose independientes.
+# @function custom_prompt
+# @purpose custom prompt.
+# @params $1, $2
+# @return Estado Bash; errores segun contrato del cuerpo.
+# @context Contexto Bash heredado del orquestador; revisar variables locales y globales.
+# @related Ver llamadas en el cuerpo.
+# @principles SRP: objetivo de separacion; cumplimiento sujeto a pruebas.
+custom_prompt() {
+    local label="$1" default="$2" value
+    printf '%s [%s]: ' "$label" "$default" >&2
+    IFS= read -r value || return 1
+    printf '%s' "${value:-$default}"
+}
+# @function custom_compose
+# @purpose custom compose.
+# @params Sin posiciones detectadas; puede usar $@ o contexto.
+# @return Estado Bash; errores segun contrato del cuerpo.
+# @context Contexto Bash heredado del orquestador; revisar variables locales y globales.
+# @related custom_dir, custom_name
+# @principles SRP: objetivo de separacion; cumplimiento sujeto a pruebas.
+custom_compose() { (cd "$custom_dir" && JPEF_APP_IMAGE="${JPEF_APP_IMAGE:-$(cat image-tag 2>/dev/null || printf "jpef-local-php:pending")}" MSYS_NO_PATHCONV=1 docker compose -p "jp-custom-$custom_name" "$@"); }
+# @function custom_select
+# @purpose custom select.
+# @params Sin posiciones detectadas; puede usar $@ o contexto.
+# @return Estado Bash; errores segun contrato del cuerpo.
+# @context Contexto Bash heredado del orquestador; revisar variables locales y globales.
+# @related custom_dir, custom_name, custom_prompt
+# @principles SRP: objetivo de separacion; cumplimiento sujeto a pruebas.
+custom_select() {
+    custom_name=$(custom_prompt 'Nombre del entorno' 'cliente')
+    [[ $custom_name =~ ^[a-z][a-z0-9-]{0,39}$ ]] || fail 'Nombre invalido (minusculas, numeros, guiones).'
+    custom_dir="$PROJECTS_ROOT/custom/$custom_name"
+}
+# @function custom_environment
+# @purpose Coordinar seleccion, configuracion y despacho del entorno.
+# @params $1 opcional: target CLI; sin argumento abre menu de proyectos.
+# @return Estado de la operacion delegada.
+# @context Lee stdin, consulta Docker y conserva entornos existentes.
+# @related custom_select, custom_prompt, validate_profile, custom_target, project_menu
+# @principles KISS, DRY: una sola ruta; SRP parcial por contexto dinamico heredado.
+custom_environment() {
+    local os web php db dbver port memory timeout extensions target sql mode node password image ext base appcmd dbimage dbport dbvars dbhealth
+    local requested_target="${1:-}"
+    require_docker
+    custom_select
+    if [[ -f "$custom_dir/compose.yml" && -f "$custom_dir/.env" && -f "$custom_dir/project-target" ]]; then
+        [[ $(custom_prompt 'Entorno existente: reutilizar configuracion y datos (s/n)' s) == s ]] || return 0
+        custom_start; return
+    fi
+    [[ ! -e "$custom_dir" ]] || fail 'Directorio incompleto; no se sobrescribe.'
+    local volumes
+    volumes=$(docker volume ls --format '{{.Name}}') || fail 'No se pudieron consultar volumenes'
+    if grep -Fxq "jp-custom-${custom_name}_dbdata" <<< "$volumes"; then
+        local original="$custom_name" n=2
+        while [[ -e "$PROJECTS_ROOT/custom/${original}-${n}" ]] || grep -Fxq "jp-custom-${original}-${n}_dbdata" <<< "$volumes"; do n=$((n+1)); done
+        custom_name="${original}-${n}"
+        custom_dir="$PROJECTS_ROOT/custom/$custom_name"
+        printf 'Volumen anterior conservado. Nuevo entorno: %s\n' "$custom_name"
+    fi
+    printf 'Pulse Enter para aceptar cada valor propuesto o escriba uno nuevo.\n'
+    os=$(custom_prompt 'Distribucion base PHP (trixie/bookworm/bullseye/alpine)' trixie)
+    web=$(custom_prompt 'Servidor web (apache/nginx)' apache)
+    php=$(custom_prompt 'Version PHP (latest o version exacta)' latest)
+    db=$(custom_prompt 'Motor BD (mysql/mariadb/postgres/none)' mariadb)
+    case "$db" in mysql) dbver=latest;; mariadb) dbver=latest;; postgres) dbver=17;; none) dbver=none;; *) fail 'Motor no soportado';; esac
+    dbver=$(custom_prompt 'Version BD' "$dbver")
+    port=$(prompt_http_port 8088) || fail 'No se pudo seleccionar puerto HTTP'
+    memory=$(custom_prompt 'PHP memory_limit (MB)' 256)
+    timeout=$(custom_prompt 'PHP max_execution_time (segundos)' 60)
+    extensions=$(custom_prompt 'Extensiones PHP compilables (separadas por espacios; none para ninguna)' 'mysqli pdo_mysql')
+    mode=$(custom_prompt 'BD: 1 vacia, 2 importar SQL, 3 escribir SQL de tablas/datos' 1)
+    sql=''
+    case "$mode" in 1) ;; 2) sql=$(custom_prompt 'Ruta SQL (Git Bash: /c/... o C:/...)' ''); [[ -f "$sql" ]] || fail 'SQL no encontrado';; 3) ;; *) fail 'Modo BD invalido';; esac
+    if [[ -n $requested_target ]]; then custom_target "$requested_target"; else project_menu; fi
+}
+# @function custom_target
+# @purpose custom target.
+# @params $1
+# @return Estado Bash; errores segun contrato del cuerpo.
+# @context Contexto Bash heredado del orquestador; revisar variables locales y globales.
+# @related custom_available_port, custom_dir, custom_prompt, custom_start, render_nginx_config, render_php_image, render_project_compose, validate_profile
+# @principles SRP: objetivo de separacion; cumplimiento sujeto a pruebas.
+custom_target() {
+    local target
+    case "$1" in wordpress) target=1;; woocommerce) target=2;; laravel) target=3;; bagisto|service-store) target=4;; php) target=5;; node) target=6;; environment) target=7;; existing) target=8;; *) fail 'Proyecto no soportado por motor unificado.';; esac
+    validate_profile
+    if [[ $target =~ ^[12]$ && $mode != 1 ]]; then fail 'El instalador demo WP/Woo requiere una BD nueva. No se modificará el SQL de una instalación existente.'; fi
+    if [[ $target =~ ^[124]$ && ! $db =~ ^(mysql|mariadb)$ ]]; then fail 'Este proyecto requiere MySQL/MariaDB'; fi
+    if [[ $target == 6 ]]; then node=$(custom_prompt 'Version Node.js' 22); [[ $node =~ ^[0-9]+(\.[0-9]+)*$ ]] || fail 'Version Node invalida'; fi
+    if [[ $target == 8 ]]; then base=$(custom_prompt 'Directorio del codigo existente' ''); [[ -d $base ]] || fail 'Directorio no encontrado'; fi
+    if [[ $target == 4 ]]; then
+        [[ $php != latest ]] || php=8.3
+        [[ $php =~ ^8\.(3|4)(\.[0-9]+)?$ ]] || fail 'Bagisto requiere PHP 8.3 o 8.4 en esta candidata.'
+        [[ $mode == 1 ]] || fail 'La instalación demo de Bagisto requiere una BD nueva. Se conserva el SQL seleccionado.'
+        printf 'Bagisto v2.3.19 usará PHP %s y calendar.\n' "$php"
+    fi
+    if [[ $target != 6 && $php == latest ]]; then php=$(resolve_php_version); printf 'PHP automatico: imagen oficial estable de la rama %s; Docker resolvera la version.\n' "$php"; fi
+    port_check_now "$port" || fail 'Puerto HTTP ya no disponible; vuelva a crear el entorno.'
+    printf 'Puerto HTTP asignado: %s\n' "$port"
+    prepare_project_files
+    create_project_credentials
+    render_php_image
+    prepare_application_files
+    render_project_compose
+    render_nginx_config
+    printf '%s\n' "$target" > "$custom_dir/project-target"
+    if [[ $target =~ ^[12]$ ]]; then
+        : > "$custom_dir/.jpef-custom-wp"
+        [[ $mode != 1 ]] || : > "$custom_dir/.jpef-demo-requested"
+    fi
+    printf 'Entorno generado: %s\n' "$custom_dir"
+    if [[ $(custom_prompt 'Construir e iniciar ahora (s/n)' s) == s ]]; then custom_start; fi
+}
+# @function custom_start
+# @purpose custom start.
+# @params Sin posiciones detectadas; puede usar $@ o contexto.
+# @return Estado Bash; errores segun contrato del cuerpo.
+# @context Contexto Bash heredado del orquestador; revisar variables locales y globales.
+# @related custom_bootstrap, custom_compose, custom_dir, custom_install_wordpress, custom_name, custom_normalize_wp_permissions, custom_prompt, custom_tools_start, custom_verify_http, require_docker
+# @principles SRP: objetivo de separacion; cumplimiento sujeto a pruebas.
+custom_start() {
+    local target
+    target=$(cat "$custom_dir/project-target")
+    require_docker
+    command -v timeout >/dev/null || fail "Falta timeout de Git Bash"
+    unset JPEF_APP_IMAGE
+    custom_compose config -q
+    jpef_prepare_images "$target"
+    if [[ -n ${JPEF_APP_IMAGE:-} ]]; then printf '%s\n' "$JPEF_APP_IMAGE" > "$custom_dir/image-tag"; fi
+    if grep -q 'jpef-package-cache-v2' "$custom_dir/compose.yml"; then
+        docker volume inspect jpef-package-cache-v2 >/dev/null 2>&1 || docker volume create --label org.jpef.scope=download-cache jpef-package-cache-v2 >/dev/null
+    fi
+    if [[ $target =~ ^[12]$ && ( -f "$custom_dir/.jpef-setup-ready" || ! -f "$custom_dir/.jpef-custom-wp" ) ]]; then
+        custom_compose up -d --no-build --pull never
+    elif [[ $target =~ ^[12]$ ]]; then
+        printf '[2/4] Iniciando BD y servicios de instalacion...\n'
+        custom_compose up -d --no-build --pull never db
+        if [[ $target == 2 ]]; then custom_compose up -d --no-build --pull never redis; fi
+        custom_bootstrap=1
+        # A single persistent bootstrap container avoids repeated Compose run overhead.
+        custom_compose stop app
+        MSYS_NO_PATHCONV=1 docker rm -f "jp-custom-$custom_name-bootstrap" >/dev/null 2>&1 || true
+        custom_compose run -d --no-deps --name "jp-custom-$custom_name-bootstrap" --entrypoint sleep app infinity || fail 'No se pudo iniciar instalador; revise si existe un bootstrap anterior'
+        trap 'MSYS_NO_PATHCONV=1 docker rm -f "jp-custom-$custom_name-bootstrap" >/dev/null 2>&1 || true' EXIT
+        printf '[3/4] Instalando WordPress y componentes...\n'
+        custom_install_wordpress "$target"
+        custom_normalize_wp_permissions
+        MSYS_NO_PATHCONV=1 docker rm -f "jp-custom-$custom_name-bootstrap"
+        trap - EXIT
+        custom_bootstrap=0
+        custom_compose up -d --no-build --pull never
+        if custom_compose config --services | grep -qx web; then
+            custom_compose exec -T -u nginx web sh -c 'test -x /var/www/html && test -r /var/www/html/index.php && test -r /var/www/html/wp-includes/js/jquery/jquery.min.js' || fail 'Nginx no puede leer el volumen WordPress; revise permisos. Datos conservados.'
+        fi
+        : > "$custom_dir/.jpef-setup-ready"
+        printf '[4/4] Verificando HTTP...\n'
+    else
+        custom_compose up -d --no-build --pull never
+    fi
+    case "$target" in
+      1|2) custom_verify_http;;
+      3) if [[ ! -f "$custom_dir/app/composer.json" ]]; then custom_compose exec -T app composer create-project --no-interaction --prefer-dist laravel/laravel .; fi;;
+      4) custom_bagisto_install || fail 'No se pudo preparar el paquete Bagisto.'
+         local bagisto_port
+         bagisto_port=$(sed -n 's/.*127\.0\.0\.1:\([0-9]*\):80.*/\1/p' "$custom_dir/compose.yml" | head -1)
+         if declare -F custom_bagisto_initialize >/dev/null; then
+             custom_bagisto_initialize "http://127.0.0.1:$bagisto_port" || fail 'Bagisto no superó la inicialización; datos conservados.'
+         else
+             printf 'Paquete Bagisto preparado; tienda y administración no verificadas.\n'
+         fi;;
+    esac
+    custom_compose ps
+    printf 'Servicios iniciados.\n'
+    if [[ $(custom_prompt "Iniciar herramientas graficas BD/Redis (s/n)" s) == s ]]; then
+        custom_tools_start || printf "Herramientas no iniciadas; aplicacion conservada.\n" >&2
+    fi
+}
+# @function custom_manage
+# @purpose custom manage.
+# @params $1
+# @return Estado Bash; errores segun contrato del cuerpo.
+# @context Contexto Bash heredado del orquestador; revisar variables locales y globales.
+# @related custom_compose, custom_dir, custom_select, custom_start, custom_tools_show, custom_tools_start, custom_tools_stop, require_docker
+# @principles SRP: objetivo de separacion; cumplimiento sujeto a pruebas.
+custom_manage() {
+    custom_select
+    [[ -f "$custom_dir/compose.yml" ]] || fail 'Entorno no encontrado'
+    case "$1" in up) custom_start;; status) require_docker; custom_compose ps;; down) require_docker; custom_tools_stop; custom_compose down;; tools-up) require_docker; custom_tools_start;; tools-down) require_docker; custom_tools_stop;; access) require_docker; custom_tools_show;; *) fail 'Use environment up/status/down';; esac
+}
+
+# @function custom_app
+# @purpose custom app.
+# @params Sin posiciones detectadas; puede usar $@ o contexto.
+# @return Estado Bash; errores segun contrato del cuerpo.
+# @context Contexto Bash heredado del orquestador; revisar variables locales y globales.
+# @related custom_bootstrap, custom_compose, custom_name
+# @principles SRP: objetivo de separacion; cumplimiento sujeto a pruebas.
+custom_app() {
+    if [[ ${custom_bootstrap:-0} == 1 ]]; then
+        MSYS_NO_PATHCONV=1 docker exec -i "jp-custom-$custom_name-bootstrap" "$@"
+    else
+        custom_compose exec -T app "$@"
+    fi
+}
+# @function custom_wp
+# @purpose custom wp.
+# @params $1, $2
+# @return Estado Bash; errores segun contrato del cuerpo.
+# @context Contexto Bash heredado del orquestador; revisar variables locales y globales.
+# @related custom_bootstrap, custom_dir, custom_name
+# @principles SRP: objetivo de separacion; cumplimiento sujeto a pruebas.
+custom_wp() {
+    printf "[WP-CLI] %s %s\n" "$1" "${2:-}" >&2
+    if [[ ${custom_bootstrap:-0} == 1 ]]; then
+        MSYS_NO_PATHCONV=1 timeout 900s docker exec -i "jp-custom-$custom_name-bootstrap" wp --allow-root --path=/var/www/html "$@"
+    else
+        (cd "$custom_dir" && MSYS_NO_PATHCONV=1 timeout 900s docker compose -p "jp-custom-$custom_name" exec -T app wp --allow-root --path=/var/www/html "$@")
+    fi
+}

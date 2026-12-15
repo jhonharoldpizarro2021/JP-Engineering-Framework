@@ -148,3 +148,7 @@ Los detalles específicos de ejecución serán gestionados mediante:
 - Issues.
 - Documentos técnicos.
 - Architecture Decision Records (ADR).
+
+## Candidato 2.0.0-rc.1
+
+Primero validar Custom en Windows: WordPress y sus recursos, WooCommerce (compra y persistencia) y Bagisto (tienda y acceso). Extender tecnologías según los conocimientos de Jhon después de estabilizar el flujo.

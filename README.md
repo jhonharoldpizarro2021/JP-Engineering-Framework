@@ -1,3 +1,22 @@
+# JP Engineering Framework
+
+## Origen y propósito
+
+Creé JPEF para convertir mi experiencia y mi forma de trabajar en un proceso
+repetible. Cuando hay prisa o estrés, es fácil saltarse una configuración o
+una comprobación. El framework automatiza y verifica esos pasos para que
+pueda dedicarme a corregir, cambiar o implementar la solución.
+El generador y Docker son herramientas de ese proceso.
+
+## Project Generator 2.0.0-rc.1
+
+**Estado:** candidato, no estable. El generador usa únicamente el motor Custom.
+Consulta el [manual](docs/project-generator/README.md) y la
+[guía de pruebas](docs/project-generator/RELEASE-NOTES-2.0.0-rc.1.md).
+No se certifican Windows ni Docker Desktop hasta registrar una ejecución real.
+
+## Contexto histórico preservado: gobernanza 1.2.0
+
 # CI, PMO and Enterprise Specialist System
 
 Version: 1.2.0
@@ -29,3 +48,4 @@ The user does not need to memorize exact commands. Natural language is the prima
 ## PDF policy
 
 The personal PDF manual is generated separately for local user storage. It is not included in this package and is not intended for Git, the Framework repository or public storage.
+

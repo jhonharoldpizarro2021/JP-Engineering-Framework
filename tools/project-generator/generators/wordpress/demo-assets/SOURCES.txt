@@ -1,0 +1,8 @@
+portada.jpg: https://www.pexels.com/photo/3184291/
+accesorios.jpg: https://www.pexels.com/photo/325876/
+computacion.jpg: https://www.pexels.com/photo/18105/
+hogar.jpg: https://www.pexels.com/photo/276583/
+movilidad.jpg: https://www.pexels.com/photo/276517/
+
+Pexels photo license: https://www.pexels.com/license/
+Demo site imagery; not a representation of actual available products.
