@@ -1,8 +1,10 @@
-# Manual del Project Generator 2.0.0-rc.1
+# Manual del Project Generator 2.0.0-rc.2
 
 Este manual sustituye las instrucciones del motor Default para este candidato. Los documentos históricos no son instrucciones vigentes. Las opciones 10 a 14 siguen disponibles sin certificación de esta entrega.
 
 ## Actualizar y probar en Windows
+
+Si ya clonaste esta candidata, basta con ejecutar `git pull --ff-only` en ese clon. La rama conserva su nombre histórico `release/v2.0.0-rc.1`; `VERSION` indica la candidata real. Para la primera prueba de la rc.2, crea entornos nuevos: los proyectos generados por la rc.1 guardan su copia anterior del script.
 
 En el clon oficial:
 

@@ -40,7 +40,9 @@ render_php_image() {
     if [[ $target == 4 ]]; then extensions="$extensions calendar exif"; fi
     if [[ $db == postgres ]]; then extensions="$extensions pdo_pgsql"; fi
     extensions=$(printf '%s\n' $extensions | sort -u | xargs)
-    cp "$SCRIPT_DIR/../infrastructure/php/install-extensions.sh" "$custom_dir/install-extensions.sh"
+    # The Docker payload must use LF even if the Windows checkout used CRLF.
+    tr -d '\015' < "$SCRIPT_DIR/../infrastructure/php/install-extensions.sh" > "$custom_dir/install-extensions.sh" ||
+        fail 'No se pudo preparar el script de extensiones PHP en formato LF.'
     {
       printf 'FROM %s\n' "$image"
       if [[ $os == alpine ]]; then printf 'RUN apk add --no-cache git unzip libzip-dev icu-dev oniguruma-dev libpng-dev libjpeg-turbo-dev freetype-dev postgresql-dev $PHPIZE_DEPS\n'; else printf 'RUN apt-get update && apt-get install -y --no-install-recommends git unzip libzip-dev libicu-dev libonig-dev libpng-dev libjpeg-dev libfreetype6-dev libpq-dev && rm -rf /var/lib/apt/lists/*\n'; fi

@@ -1,5 +1,11 @@
 # Changelog
 
+## Project Generator 2.0.0-rc.2
+
+- Único ajuste funcional: preservar LF en el script de extensiones PHP al preparar el contexto Docker, incluso si el checkout de Windows entregó CRLF. No cambia el contenido funcional del script ni los instaladores de WP/WooCommerce.
+- Evidencia: WP y WooCommerce en Windows fallaron antes de instalar, con `set: Illegal option -`. La conversión a CRLF reprodujo ese error con `/bin/sh`; el archivo generado normalizado ejecutó sin error con PHP simulado. Sigue pendiente la construcción real de las imágenes en Windows.
+- Diagnóstico automático y ubicación de logs quedan para commits separados.
+
 ## Project Generator 2.0.0-rc.1
 
 - Eliminación del motor Default y de sus comandos de instalación/verificación histórica, reset y limpieza global. Custom es la única ruta de generación; los entornos existentes no se migran ni borran.

@@ -20,6 +20,6 @@ grep -Fq 'Operación fallida' "$log"
 [[ $(grep -c 'CONFIGURACION DEL ENTORNO' "$log") == 2 ]]
 printf '0\n' | bash ./jp menu > "$log" 2>&1
 grep -q 'CONFIGURACION DEL ENTORNO' "$log"
-grep -Fq 'v2.0.0-rc.1' <<< "$(bash ./jp help)"
+grep -Fq "v$(tr -d '\r\n' < VERSION)" <<< "$(bash ./jp help)"
 test ! -f tools/project-generator/environments/default.sh
 printf 'PASS: menú real de Bash, Docker simulado apagado; retorna al menú y sale.\n'
