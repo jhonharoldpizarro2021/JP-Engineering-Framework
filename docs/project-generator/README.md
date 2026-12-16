@@ -1,4 +1,4 @@
-# Manual del Project Generator 2.0.0-rc.4
+# Manual del Project Generator 2.0.0-rc.5
 
 Este manual sustituye las instrucciones del motor Default para este candidato. Los documentos históricos no son instrucciones vigentes. Las opciones 10 a 14 siguen disponibles sin certificación de esta entrega.
 
@@ -21,17 +21,25 @@ Abre Docker Desktop, selecciona **Crear nuevo entorno**, pon un nombre que no ex
 
 ## Accesos, operación y soporte
 
+- Solo se permite una sesión del generador por cuenta local, ya sea desde Git Bash o `INICIAR.bat`, también entre clones con esta versión. Cerrar normalmente libera el bloqueo. Si quedó tras un cierre forzado, confirma que **no hay ningún proceso del generador en curso** antes de quitar el directorio vacío que indica el mensaje. Los sitios Docker activos se conservan.
+- Si aceptas iniciar las herramientas gráficas, cada interfaz informa su estado y solo se anuncia lista tras responder por HTTP. Si se omitió o falló, puedes volver a intentar desde **Administrar entorno existente → tools-up** sin reinstalar el sitio.
+
 - `INICIAR.bat` diagnostica al arrancar y ofrece reintentar o salir si Docker no responde. Al completar el formulario se valida el perfil antes del menú de proyectos. **WordPress es 3; WooCommerce con datos demo es 4.** El diagnóstico y la validación manual siguen disponibles por CLI.
 - Registros locales en `logs/`, junto a `INICIAR.bat`. Cada intento identificado tiene su propio archivo, por ejemplo `laravel-cliente1-20261215-201457-Ab12Cd34.log`. Antes de elegir tecnología se usa el registro de sesión. El fallo indica la ruta absoluta; los registros antiguos se conservan donde estaban. Revisa el archivo antes de compartirlo.
 - Los proyectos están en `03 Proyectos/generated/custom`. Las claves de muestra quedan en `ACCESOS-DEMO.local.txt` (WP/WC), y `bagisto-admin.credentials` para Bagisto. No los publiques.
 - `./jp doctor` diagnostica; `./jp status` consulta; `./jp down` detiene un entorno sin borrar sus datos; `./jp verify wordpress` y `./jp verify woocommerce` validan HTTP en un entorno activo del tipo elegido. Ningún comando de limpieza global está disponible.
-- La primera descarga tarda más. La imagen local de receta equivalente se comparte; WP-CLI y Composer reutilizan archivos en el volumen de descargas `jpef-package-cache-v2`. No contiene las bases ni los volúmenes de trabajo. Los proyectos siguen aislados.
-- Bagisto y Laravel extraen los paquetes en el sistema de archivos Linux del contenedor, no en el montaje de Windows. Solo después de validar los archivos necesarios se copian al proyecto. Se conserva la caché de Composer; un reintento que detecta una app completa no vuelve a ejecutar Composer. Una carpeta incompleta no se sobrescribe.
+- La primera descarga tarda más. La imagen local de receta equivalente se comparte; WP-CLI y Composer reutilizan archivos en el volumen de descargas `jpef-package-cache-v2`. No contiene las bases ni los volúmenes de trabajo. Los proyectos siguen aislados. La consola distingue reutilización del ZIP de WordPress y descarga por Internet; el log conserva el texto original de WP-CLI.
+- Bagisto y Laravel extraen los paquetes en el sistema de archivos Linux del contenedor, no en el montaje de Windows. Laravel limita Composer a cuatro procesos y 900 segundos por proceso. Solo después de validar los archivos necesarios se copian al proyecto. Se conserva la caché de Composer; un reintento que detecta una app completa no vuelve a ejecutar Composer. Una carpeta incompleta no se sobrescribe.
 - Los datos son totalmente ficticios. No configures pasarelas activas ni correo externo en una demo.
 
 Consulta la [matriz y guía de pruebas](RELEASE-NOTES-2.0.0-rc.1.md). Las verificaciones de HTTP en Bagisto no certifican la interfaz ni su catálogo; siguen pendientes frontend, login real y demo comercial.
 
 ## Validación de esta candidata
+
+- RC5: instalación nueva de Laravel con Composer real en Linux, migración de SQLite y portada HTTP 200. El arnés local no ejecuta Docker ni cambia el propietario de los archivos. Regresiones de caché, bloqueo de sesión y herramientas gráficas verificadas mediante pruebas automatizadas.
+- RC4 en Windows: logs de WordPress y WooCommerce confirman respuesta HTTP y reutilización del ZIP de WordPress. No sustituyen la prueba de RC5 en Windows.
+
+Pruebas de aplicación de la RC4 en Linux:
 
 - En Linux, con PHP 8.4 y MariaDB locales, WordPress 7.2 y WooCommerce 11.3.2 levantaron con Storefront, HPOS y Redis. Se inició sesión con la cuenta demo: tiene seis pedidos propios, una descarga disponible y un reembolso separado. El invitado no usa esa cuenta.
 - En Linux, Bagisto v2.3.19 inicializó base y administrador y respondió en portada y pantalla de acceso. Laravel 13 levantó en HTTP con su base SQLite migrada. La prueba de Bagisto usó PHP y MariaDB locales, no Docker Desktop.

@@ -1,5 +1,14 @@
 # Changelog
 
+## Project Generator 2.0.0-rc.5
+
+- Laravel: Composer mantiene la extracción en Linux, con límite de cuatro procesos y 900 segundos por proceso. Un fallo no publica archivos; la migración SQLite y la prueba HTTP siguen siendo obligatorias.
+- WordPress y WooCommerce: el núcleo informa si reutilizó el ZIP local o lo descargó. Se conserva la salida original de WP-CLI en el log.
+- El generador rechaza una segunda sesión para la misma cuenta del equipo, incluso desde otro clon con esta versión. No detiene aplicaciones abiertas.
+- phpMyAdmin, pgAdmin y Redis Insight informan su estado por separado. Un fallo de una herramienta opcional no invalida ni reinicia el sitio.
+
+Verificado: Laravel real con Composer, SQLite y HTTP 200 en Linux local (sin Docker; el arnés usa su propio usuario); regresiones automatizadas del menú y la opción 4. Los logs Windows de la rc.4 confirman WordPress y WooCommerce. Falta verificar la rc.5 completa en Docker Desktop para Windows.
+
 ## Project Generator 2.0.0-rc.4
 
 - WooCommerce 4: alta por lote desde una tabla de cuentas predefinida y pedidos de catálogo asociados al cliente que inicia sesión. Se añaden una descarga disponible y un reembolso separado; se conserva un pedido invitado, el catálogo y la importación masiva.
