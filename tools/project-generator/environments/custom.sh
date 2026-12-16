@@ -113,9 +113,15 @@ custom_target() {
     printf 'Entorno generado: %s\n' "$custom_dir"
     if [[ $(custom_prompt 'Construir e iniciar ahora (s/n)' s) == s ]]; then custom_start; fi
 }
-# Stage Composer's many small-file writes on the container filesystem.
+# @function custom_laravel_install
+# @purpose Prepare or recognize Laravel before publishing an HTTP port.
+# @params None; uses the app service and project directory from custom_compose.
+# @return 0 when artisan, autoload and the public entry point are present; nonzero otherwise.
+# @context A temporary container uses the real project mount without starting Apache or Nginx.
+# @related custom_compose, custom_start, custom_laravel_verify_http
 custom_laravel_install() {
-    custom_app sh -ec '
+    printf '[Laravel 1/3] Preparando la aplicación sin abrir el puerto web...\n'
+    custom_compose run --rm --no-deps -T --pull never --entrypoint sh app -ec '
         app=$1
         ready() {
             test -f "$1/composer.json" && test -f "$1/artisan" &&
@@ -130,8 +136,8 @@ custom_laravel_install() {
             exit 1
         fi
         work=$(mktemp -d /tmp/jpef-laravel.XXXXXX)
-        publish=
-        trap '\''rm -rf -- "$work"; if [ -n "$publish" ]; then rm -rf -- "$publish"; fi'\'' EXIT
+        publish= copy_pid=
+        trap '\''if [ -n "$copy_pid" ]; then kill "$copy_pid" 2>/dev/null || :; wait "$copy_pid" 2>/dev/null || :; fi; rm -rf -- "$work"; if [ -n "$publish" ]; then rm -rf -- "$publish"; fi'\'' EXIT
         trap "exit 1" HUP INT TERM
         printf "%s\n" "Laravel: Composer extrae en Linux; maximo 4 procesos y 900 s por proceso."
         cd "$work"
@@ -150,7 +156,28 @@ custom_laravel_install() {
         php artisan migrate --force --no-interaction
         cd "$work"
         publish=$(mktemp -d "$app/.jpef-laravel.XXXXXX")
-        cp -R "$work/project/." "$publish/"
+        printf "%s\n" "Laravel: publicando archivos en la carpeta del proyecto; puede tardar en Windows."
+        # Copy across the host mount with a bounded wait and elapsed time, not an invented percent.
+        timeout 900s cp -R "$work/project/." "$publish/" &
+        copy_pid=$!
+        copy_started=$(date +%s)
+        next_report=10
+        while kill -0 "$copy_pid" 2>/dev/null; do
+            sleep 1
+            elapsed=$(($(date +%s)-copy_started))
+            if [ "$elapsed" -ge "$next_report" ] && kill -0 "$copy_pid" 2>/dev/null; then
+                printf "Laravel: copiando archivos; %s s transcurridos.\n" "$elapsed"
+                next_report=$((elapsed+10))
+            fi
+        done
+        copy_rc=0
+        wait "$copy_pid" || copy_rc=$?
+        copy_pid=
+        if [ "$copy_rc" -ne 0 ]; then
+            printf "Laravel: no se completó la copia al proyecto (código %s).\n" "$copy_rc" >&2
+            exit "$copy_rc"
+        fi
+        printf "%s\n" "Laravel: copia completa; verificando archivos y permisos antes de publicar."
         ready "$publish"
         chown -R www-data:www-data "$publish/storage" "$publish/bootstrap/cache"
         chown www-data:www-data "$publish/database" "$publish/database/database.sqlite"
@@ -177,21 +204,37 @@ custom_laravel_install() {
     ' sh /var/www/html
 }
 
-# Check the real local HTTP listener, not just files or container state.
+# @function custom_laravel_verify_http
+# @purpose Confirm the public Laravel entry point after the real web service starts.
+# @params None; reads the local port from the project's compose.yml.
+# @return 0 only for a successful curl request with HTTP 200; 1 with diagnostics otherwise.
+# @context No data changes; a slow first response is allowed without hiding persistent app errors.
+# @related custom_start, custom_compose, custom_laravel_install
 custom_laravel_verify_http() {
-    local port origin code attempt
+    local port origin code attempt rc started
     port=$(sed -n 's/.*127\.0\.0\.1:\([0-9]*\):80.*/\1/p' "$custom_dir/compose.yml" | head -1)
     [[ $port =~ ^[0-9]+$ ]] || { printf 'Laravel: no se encontró el puerto HTTP local.\n' >&2; return 1; }
     command -v curl >/dev/null || { printf 'Laravel: falta curl para verificar HTTP.\n' >&2; return 1; }
     origin="http://127.0.0.1:$port"
-    for ((attempt=1; attempt<=5; attempt++)); do
-        if code=$(curl --noproxy '*' -sS --connect-timeout 2 --max-time 5 -o /dev/null -w '%{http_code}' "$origin/") && [[ $code == 200 ]]; then
+    started=$SECONDS
+    for ((attempt=1; attempt<=3; attempt++)); do
+        printf '[Laravel 3/3] Comprobando portada (intento %s/3, hasta 30 s)...\n' "$attempt"
+        rc=0
+        code=$(curl --noproxy '*' -sS --connect-timeout 5 --max-time 30 -o /dev/null -w '%{http_code}' "$origin/") || rc=$?
+        if [[ $rc == 0 && $code == 200 ]]; then
             printf 'Laravel verificado por HTTP: %s/ (HTTP 200)\n' "$origin"
             return 0
         fi
-        [[ $attempt == 5 ]] || sleep 1
+        printf 'Laravel: intento %s, HTTP %s, curl %s, %s s transcurridos.\n' "$attempt" "${code:-000}" "$rc" "$((SECONDS-started))" >&2
+        # Retry startup/transport only; a real 404 or PHP 500 must stay a visible failure.
+        case "${code:-000}" in
+            000|502|503|504) ;;
+            200) [[ $rc == 28 ]] || break;;
+            *) break;;
+        esac
+        [[ $attempt == 3 ]] || sleep 2
     done
-    printf 'Laravel no responde correctamente en %s/ (HTTP %s). Datos conservados.\n' "$origin" "${code:-sin respuesta}" >&2
+    printf 'Laravel no responde correctamente en %s/ (HTTP %s, curl %s). Datos conservados.\n' "$origin" "${code:-000}" "$rc" >&2
     custom_compose logs --no-color --tail=35 app >&2 || true
     if custom_compose config --services | grep -qx web; then
         custom_compose logs --no-color --tail=20 web >&2 || true
@@ -243,13 +286,16 @@ custom_start() {
         fi
         : > "$custom_dir/.jpef-setup-ready"
         printf '[4/4] Verificando HTTP...\n'
+    elif [[ $target == 3 ]]; then
+        custom_laravel_install || fail 'No se pudo preparar Laravel; no se inició el servidor web.'
+        printf '[Laravel 2/3] Iniciando el servidor web...\n'
+        custom_compose up -d --no-build --pull never || fail 'No se pudo iniciar el servidor de Laravel.'
     else
         custom_compose up -d --no-build --pull never
     fi
     case "$target" in
       1|2) custom_verify_http;;
-      3) custom_laravel_install || fail 'No se pudo preparar Laravel; revise el log.'
-         custom_laravel_verify_http || fail 'Laravel no superó la comprobación HTTP; revise el log.';;
+      3) custom_laravel_verify_http || fail 'Laravel no superó la comprobación HTTP; revise el log.';;
       4) custom_bagisto_install || fail 'No se pudo preparar el paquete Bagisto.'
          local bagisto_port
          bagisto_port=$(sed -n 's/.*127\.0\.0\.1:\([0-9]*\):80.*/\1/p' "$custom_dir/compose.yml" | head -1)

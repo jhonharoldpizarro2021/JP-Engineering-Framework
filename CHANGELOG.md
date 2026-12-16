@@ -1,5 +1,10 @@
 # Changelog
 
+## Project Generator 2.0.0-rc.6
+
+- Laravel se prepara antes de abrir el puerto web, informa el tiempo transcurrido durante la copia y solo anuncia éxito tras recibir HTTP 200. Se reintenta una primera respuesta lenta sin ocultar errores HTTP persistentes. No cambia WordPress, WooCommerce ni Bagisto.
+- Evidencia: instalación nueva de Composer y migración SQLite en Linux, con respuesta inicial demorada 7 segundos y HTTP 200 en esa misma ejecución. Pasaron las pruebas automatizadas; el recorrido con Docker Desktop en Windows sigue pendiente.
+
 ## Project Generator 2.0.0-rc.5
 
 - Laravel: Composer mantiene la extracción en Linux, con límite de cuatro procesos y 900 segundos por proceso. Un fallo no publica archivos; la migración SQLite y la prueba HTTP siguen siendo obligatorias.

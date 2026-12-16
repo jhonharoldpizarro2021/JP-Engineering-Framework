@@ -1,4 +1,4 @@
-# Manual del Project Generator 2.0.0-rc.5
+# Manual del Project Generator 2.0.0-rc.6
 
 Este manual sustituye las instrucciones del motor Default para este candidato. Los documentos históricos no son instrucciones vigentes. Las opciones 10 a 14 siguen disponibles sin certificación de esta entrega.
 
@@ -35,6 +35,8 @@ Abre Docker Desktop, selecciona **Crear nuevo entorno**, pon un nombre que no ex
 Consulta la [matriz y guía de pruebas](RELEASE-NOTES-2.0.0-rc.1.md). Las verificaciones de HTTP en Bagisto no certifican la interfaz ni su catálogo; siguen pendientes frontend, login real y demo comercial.
 
 ## Validación de esta candidata
+
+- RC6: Laravel prepara y publica sus archivos antes de iniciar el servidor, informa la copia y confirma el HTTP 200 en la misma ejecución. Prueba real de Composer, SQLite y HTTP en un arnés Linux, con 7 segundos de demora en la primera respuesta. Pendiente el recorrido con Docker Desktop en Windows. No cambia el menú ni los instaladores de WordPress, WooCommerce y Bagisto.
 
 - RC5: instalación nueva de Laravel con Composer real en Linux, migración de SQLite y portada HTTP 200. El arnés local no ejecuta Docker ni cambia el propietario de los archivos. Regresiones de caché, bloqueo de sesión y herramientas gráficas verificadas mediante pruebas automatizadas.
 - RC4 en Windows: logs de WordPress y WooCommerce confirman respuesta HTTP y reutilización del ZIP de WordPress. No sustituyen la prueba de RC5 en Windows.

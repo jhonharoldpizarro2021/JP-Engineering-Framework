@@ -40,6 +40,11 @@ export PATH="$work/mock:$PATH"
 custom_app() { sh -ec "$3" sh "$app"; }
 custom_compose() {
     local script
+    if [[ $* == 'run --rm --no-deps -T --pull never --entrypoint sh app -ec '* ]]; then
+        [[ ${10} == -ec && ${12} == sh ]] || return 97
+        sh -ec "${11}" sh "$app"
+        return
+    fi
     script=$(sed "s|^app=/var/www/html\$|app=$app|" )
     sh -s -- v2.3.19 <<< "$script"
 }
