@@ -33,10 +33,10 @@ interactive_menu() {
 # @principles SRP, SoC: separa seleccion de ejecucion.
 environment_management_menu() {
     local action
-    read -r -p 'Accion (up/status/down/tools-up/tools-down/access; 0 cancelar): ' action || return 0
+    read -r -p 'Accion (up/status/down/tools-up/tools-down/access/listar-pruebas/borrar-prueba; 0 cancelar): ' action || return 0
     case "$action" in
         0) return 0;;
-        up|status|down|tools-up|tools-down|access) custom_manage "$action";;
+        up|status|down|tools-up|tools-down|access|listar-pruebas|borrar-prueba) custom_manage "$action";;
         *) fail 'Accion invalida';;
     esac
 }

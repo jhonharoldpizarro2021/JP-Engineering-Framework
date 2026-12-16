@@ -229,6 +229,100 @@ custom_start() {
         custom_tools_start || printf "Herramientas no iniciadas; aplicacion conservada.\n" >&2
     fi
 }
+# Read exact Compose ownership before deleting anything. Unverifiable orphans are inventory-only.
+custom_cleanup_list() {
+    require_docker
+    printf '%s\n' 'Candidatos por etiqueta (solo inventario; no verifica propiedad):'
+    docker ps -a --filter 'label=com.docker.compose.project' \
+        --format '{{.Names}}|{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.project.working_dir"}}' |
+        awk -F '|' '$2 ~ /^jp-custom-/'
+    docker volume ls --filter 'label=com.docker.compose.project' \
+        --format '{{.Name}}|{{.Label "com.docker.compose.project"}}' |
+        awk -F '|' '$2 ~ /^jp-custom-/'
+}
+
+custom_cleanup_path() {
+    local p=$1
+    if command -v cygpath >/dev/null 2>&1; then p=$(cygpath -am "$p") || return 1; p=${p,,}; fi
+    printf '%s\n' "$p"
+}
+
+custom_cleanup_plan() {
+    local ids volumes networks id row service config cwd name own kind v
+    local expected_dir expected_config links
+    [[ -d "$custom_dir" && -f "$custom_dir/compose.yml" && -f "$custom_dir/.env" && -f "$custom_dir/project-target" ]] ||
+        fail 'No hay entorno generado en este clon. Use listar-pruebas; los huérfanos no se borran.'
+    [[ $(cd -P -- "$custom_dir" && pwd -P) == "$custom_dir" ]] ||
+        fail 'Ruta de entorno no canónica; no se borra.'
+    links=$(find -P "$custom_dir" \( -type l -o -name .git -o -name .gitmodules \) -print -quit) ||
+        fail 'No se pudo verificar la carpeta.'
+    [[ -z "$links" ]] || fail 'Carpeta con enlaces o repositorio; no se borra.'
+    if command -v cygpath >/dev/null 2>&1; then
+        command -v powershell.exe >/dev/null 2>&1 || fail 'No se pudo verificar enlaces de Windows.'
+        JPEF_CLEANUP_PATH="$(cygpath -aw "$custom_dir")" powershell.exe -NoProfile -NonInteractive -Command \
+            '$ErrorActionPreference="Stop"; $root=Get-Item -Force -LiteralPath $env:JPEF_CLEANUP_PATH; if (($root.Attributes -band [IO.FileAttributes]::ReparsePoint) -or (Get-ChildItem -Force -LiteralPath $root.FullName -Recurse -Attributes ReparsePoint | Select-Object -First 1)) {exit 1}' ||
+            fail 'Carpeta con puntos de reanálisis o verificación incompleta; no se borra.'
+    fi
+    expected_dir=$(custom_cleanup_path "$custom_dir") || return 1
+    expected_config=$(custom_cleanup_path "$custom_dir/compose.yml") || return 1
+    ids=$(docker ps -aq --filter "label=com.docker.compose.project=$project") || return 1
+    volumes=$(docker volume ls -q --filter "label=com.docker.compose.project=$project") || return 1
+    networks=$(docker network ls -q --no-trunc --filter "label=com.docker.compose.project=$project") || return 1
+    [[ -n "$ids" || ( -z "$volumes" && -z "$networks" ) ]] ||
+        fail 'No hay contenedores que vinculen los recursos con este clon; no se borran.'
+    cleanup_ids=() cleanup_volumes=() cleanup_networks=()
+    for id in $ids; do
+        [[ $id =~ ^[a-f0-9]{12,64}$ ]] || fail 'Identificador de contenedor inesperado.'
+        row=$(docker inspect --type container --format '{{.Name}}|{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.service"}}|{{index .Config.Labels "com.docker.compose.project.working_dir"}}|{{index .Config.Labels "com.docker.compose.project.config_files"}}' "$id") || return 1
+        IFS='|' read -r name own service cwd config <<< "$row"
+        [[ -n "$cwd" && -n "$config" && "$config" != *,* && $own == "$project" &&
+           $service =~ ^(app|db|web|redis)$ && $name == "/$project-$service-1" &&
+           $(custom_cleanup_path "$cwd") == "$expected_dir" &&
+           $(custom_cleanup_path "$config") == "$expected_config" ]] ||
+            fail 'Contenedor ajeno o Compose ambiguo; no se borra nada.'
+        cleanup_ids+=("$id")
+    done
+    for v in $volumes; do
+        row=$(docker volume inspect --format '{{index .Labels "com.docker.compose.project"}}|{{index .Labels "com.docker.compose.volume"}}' "$v") || return 1
+        IFS='|' read -r own kind <<< "$row"
+        [[ $own == "$project" && $kind =~ ^(dbdata|wpdata)$ && $v == "${project}_$kind" ]] ||
+            fail 'Volumen no reconocido; no se borra nada.'
+        cleanup_volumes+=("$v")
+    done
+    for id in $networks; do
+        [[ $id =~ ^[a-f0-9]{12,64}$ ]] || fail 'Identificador de red inesperado.'
+        row=$(docker network inspect --format '{{.Name}}|{{index .Labels "com.docker.compose.project"}}|{{index .Labels "com.docker.compose.network"}}' "$id") || return 1
+        [[ "$row" == "${project}_default|$project|default" ]] || fail 'Red no reconocida; no se borra nada.'
+        cleanup_networks+=("$id")
+    done
+}
+
+custom_cleanup() {
+    local project answer before after id
+    local -a cleanup_ids cleanup_volumes cleanup_networks
+    custom_select || return 1
+    [[ $custom_name != jhonpizarro && $custom_name != jhonpizarro-* ]] ||
+        fail 'Entorno permanente protegido; no se borra.'
+    require_docker
+    project="jp-custom-$custom_name"
+    custom_cleanup_plan || return 1
+    before=$(declare -p cleanup_ids cleanup_volumes cleanup_networks)
+    printf '%s\n' 'El borrado elimina los datos de este entorno de prueba.'
+    printf 'Proyecto Compose: %s\nCarpeta: %s\nContenedores: %s\nVolúmenes: %s\nRedes: %s\n' \
+        "$project" "$custom_dir" "${cleanup_ids[*]}" "${cleanup_volumes[*]}" "${cleanup_networks[*]}"
+    printf 'Escriba exactamente BORRAR PRUEBA %s para confirmar: ' "$custom_name" >&2
+    IFS= read -r answer || return 0
+    [[ $answer == "BORRAR PRUEBA $custom_name" ]] || { printf '%s\n' 'Cancelado. No se borró nada.'; return 0; }
+    custom_cleanup_plan || return 1
+    after=$(declare -p cleanup_ids cleanup_volumes cleanup_networks)
+    [[ "$before" == "$after" ]] || fail 'Los recursos cambiaron; vuelva a revisar el plan.'
+    for id in "${cleanup_ids[@]}"; do docker rm -f "$id" || return 1; done
+    for id in "${cleanup_volumes[@]}"; do docker volume rm "$id" || return 1; done
+    for id in "${cleanup_networks[@]}"; do docker network rm "$id" || return 1; done
+    rm -rf -- "$custom_dir" || return 1
+    printf 'Entorno de prueba eliminado: %s. Imágenes, caché y logs conservados.\n' "$custom_name"
+}
+
 # @function custom_manage
 # @purpose custom manage.
 # @params $1
@@ -237,6 +331,7 @@ custom_start() {
 # @related custom_compose, custom_dir, custom_select, custom_start, custom_tools_show, custom_tools_start, custom_tools_stop, require_docker
 # @principles SRP: objetivo de separacion; cumplimiento sujeto a pruebas.
 custom_manage() {
+    case "$1" in borrar-prueba) custom_cleanup; return;; listar-pruebas) custom_cleanup_list; return;; esac
     custom_select
     [[ -f "$custom_dir/compose.yml" ]] || fail 'Entorno no encontrado'
     case "$1" in up) custom_start;; status) require_docker; custom_compose ps;; down) require_docker; custom_tools_stop; custom_compose down;; tools-up) require_docker; custom_tools_start;; tools-down) require_docker; custom_tools_stop;; access) require_docker; custom_tools_show;; *) fail 'Use environment up/status/down';; esac
