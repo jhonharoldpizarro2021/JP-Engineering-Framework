@@ -20,7 +20,8 @@ case " $* " in
     *) exit 97;;
 esac
 printf '%s\n' "$project" >> "$JPEF_COMPOSER_TRACE"
-mkdir -p "$project/public" "$project/vendor/composer"
+mkdir -p "$project/public" "$project/vendor/composer" "$project/storage" "$project/bootstrap/cache" "$project/database"
+touch "$project/database/database.sqlite"
 printf 'example\n' > "$project/.env"
 touch "$project/artisan" "$project/composer.json" "$project/public/index.php" "$project/vendor/composer/installed.php"
 case "$JPEF_MOCK_COMPOSER" in
@@ -30,6 +31,7 @@ case "$JPEF_MOCK_COMPOSER" in
 esac
 MOCK
 printf '#!/bin/sh\nexit 0\n' > "$work/mock/php"
+printf '#!/bin/sh\nexit 0\n' > "$work/mock/chown"
 chmod +x "$work/mock/"*
 export PATH="$work/mock:$PATH"
 custom_app() { sh -ec "$3" sh "$app"; }

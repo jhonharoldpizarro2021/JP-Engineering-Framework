@@ -140,9 +140,18 @@ custom_laravel_install() {
             printf "%s\n" "Laravel incompleto tras Composer; no se publicaron archivos." >&2
             exit 1
         fi
+        # The starter Composer migration is graceful; require the SQLite
+        # schema before publishing a new project (database-backed sessions).
+        cd "$work/project"
+        php artisan migrate --force --no-interaction
+        cd "$work"
         publish=$(mktemp -d "$app/.jpef-laravel.XXXXXX")
         cp -R "$work/project/." "$publish/"
         ready "$publish"
+        chown -R www-data:www-data "$publish/storage" "$publish/bootstrap/cache"
+        chown www-data:www-data "$publish/database" "$publish/database/database.sqlite"
+        chmod -R u+rwX,g+rwX "$publish/storage" "$publish/bootstrap/cache"
+        chmod u+rwX,g+rwX "$publish/database" "$publish/database/database.sqlite"
         # Publish the HTTP entry point last; do not overwrite any existing files.
         promote() {
             source=$1
@@ -162,6 +171,28 @@ custom_laravel_install() {
         ready "$app"
         printf "%s\n" "Laravel preparado: artisan, autoload y entrada web verificados."
     ' sh /var/www/html
+}
+
+# Check the real local HTTP listener, not just files or container state.
+custom_laravel_verify_http() {
+    local port origin code attempt
+    port=$(sed -n 's/.*127\.0\.0\.1:\([0-9]*\):80.*/\1/p' "$custom_dir/compose.yml" | head -1)
+    [[ $port =~ ^[0-9]+$ ]] || { printf 'Laravel: no se encontró el puerto HTTP local.\n' >&2; return 1; }
+    command -v curl >/dev/null || { printf 'Laravel: falta curl para verificar HTTP.\n' >&2; return 1; }
+    origin="http://127.0.0.1:$port"
+    for ((attempt=1; attempt<=5; attempt++)); do
+        if code=$(curl --noproxy '*' -sS --connect-timeout 2 --max-time 5 -o /dev/null -w '%{http_code}' "$origin/") && [[ $code == 200 ]]; then
+            printf 'Laravel verificado por HTTP: %s/ (HTTP 200)\n' "$origin"
+            return 0
+        fi
+        [[ $attempt == 5 ]] || sleep 1
+    done
+    printf 'Laravel no responde correctamente en %s/ (HTTP %s). Datos conservados.\n' "$origin" "${code:-sin respuesta}" >&2
+    custom_compose logs --no-color --tail=35 app >&2 || true
+    if custom_compose config --services | grep -qx web; then
+        custom_compose logs --no-color --tail=20 web >&2 || true
+    fi
+    return 1
 }
 
 # @function custom_start
@@ -213,7 +244,8 @@ custom_start() {
     fi
     case "$target" in
       1|2) custom_verify_http;;
-      3) custom_laravel_install || fail 'No se pudo preparar Laravel; revise el log.';;
+      3) custom_laravel_install || fail 'No se pudo preparar Laravel; revise el log.'
+         custom_laravel_verify_http || fail 'Laravel no superó la comprobación HTTP; revise el log.';;
       4) custom_bagisto_install || fail 'No se pudo preparar el paquete Bagisto.'
          local bagisto_port
          bagisto_port=$(sed -n 's/.*127\.0\.0\.1:\([0-9]*\):80.*/\1/p' "$custom_dir/compose.yml" | head -1)
