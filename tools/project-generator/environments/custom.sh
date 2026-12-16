@@ -112,6 +112,57 @@ custom_target() {
     printf 'Entorno generado: %s\n' "$custom_dir"
     if [[ $(custom_prompt 'Construir e iniciar ahora (s/n)' s) == s ]]; then custom_start; fi
 }
+# Stage Composer's many small-file writes on the container filesystem.
+custom_laravel_install() {
+    custom_app sh -ec '
+        app=$1
+        ready() {
+            test -f "$1/composer.json" && test -f "$1/artisan" &&
+                test -f "$1/vendor/autoload.php" && test -f "$1/public/index.php"
+        }
+        if ready "$app"; then
+            printf "%s\n" "Laravel ya preparado; Composer no se ejecuta."
+            exit 0
+        fi
+        if [ -n "$(find "$app" -mindepth 1 -maxdepth 1 -print -quit)" ]; then
+            printf "%s\n" "Laravel incompleto o carpeta no vacia; archivos conservados. Use un nuevo entorno." >&2
+            exit 1
+        fi
+        work=$(mktemp -d /tmp/jpef-laravel.XXXXXX)
+        publish=
+        trap '\''rm -rf -- "$work"; if [ -n "$publish" ]; then rm -rf -- "$publish"; fi'\'' EXIT
+        trap "exit 1" HUP INT TERM
+        printf "%s\n" "Laravel: Composer extrae en el sistema de archivos Linux del contenedor."
+        cd "$work"
+        composer create-project --no-interaction --prefer-dist laravel/laravel project
+        if ! ready "$work/project"; then
+            printf "%s\n" "Laravel incompleto tras Composer; no se publicaron archivos." >&2
+            exit 1
+        fi
+        publish=$(mktemp -d "$app/.jpef-laravel.XXXXXX")
+        cp -R "$work/project/." "$publish/"
+        ready "$publish"
+        # Publish the HTTP entry point last; do not overwrite any existing files.
+        promote() {
+            source=$1
+            destination=$app/${source##*/}
+            mv -nT -- "$source" "$destination"
+            if [ -e "$source" ] || [ -L "$source" ]; then
+                printf "%s\n" "Laravel: archivo preexistente conservado; no se completo la publicacion." >&2
+                return 1
+            fi
+        }
+        for source in "$publish"/* "$publish"/.[!.]* "$publish"/..?*; do
+            [ -e "$source" ] || [ -L "$source" ] || continue
+            [ "$source" != "$publish/public" ] || continue
+            promote "$source"
+        done
+        promote "$publish/public"
+        ready "$app"
+        printf "%s\n" "Laravel preparado: artisan, autoload y entrada web verificados."
+    ' sh /var/www/html
+}
+
 # @function custom_start
 # @purpose custom start.
 # @params Sin posiciones detectadas; puede usar $@ o contexto.
@@ -160,7 +211,7 @@ custom_start() {
     fi
     case "$target" in
       1|2) custom_verify_http;;
-      3) if [[ ! -f "$custom_dir/app/composer.json" ]]; then custom_compose exec -T app composer create-project --no-interaction --prefer-dist laravel/laravel .; fi;;
+      3) custom_laravel_install || fail 'No se pudo preparar Laravel; revise el log.';;
       4) custom_bagisto_install || fail 'No se pudo preparar el paquete Bagisto.'
          local bagisto_port
          bagisto_port=$(sed -n 's/.*127\.0\.0\.1:\([0-9]*\):80.*/\1/p' "$custom_dir/compose.yml" | head -1)
