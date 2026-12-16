@@ -286,13 +286,25 @@ custom_cleanup_plan() {
         fail 'No hay entorno generado en este clon. Use listar-pruebas; los huérfanos no se borran.'
     [[ $(cd -P -- "$custom_dir" && pwd -P) == "$custom_dir" ]] ||
         fail 'Ruta de entorno no canónica; no se borra.'
-    links=$(find -P "$custom_dir" \( -type l -o -name .git -o -name .gitmodules \) -print -quit) ||
+    # Bagisto creates one known internal application link. rm -rf removes
+    # the link itself; do not accept arbitrary symlinks or Windows junctions.
+    local expected_link="$custom_dir/app/public/storage" approved_link='' link_target
+    if [[ $(<"$custom_dir/project-target") == 4 && -L "$expected_link" ]]; then
+        link_target=$(readlink -- "$expected_link") || return 1
+        case "$link_target" in
+            /var/www/html/storage/app/public|../storage/app/public) approved_link="$expected_link";;
+        esac
+    fi
+    links=$(find -P "$custom_dir" \
+        \( \( -type l ! -path "$approved_link" \) -o -name .git -o -name .gitmodules \) -print -quit) ||
         fail 'No se pudo verificar la carpeta.'
     [[ -z "$links" ]] || fail 'Carpeta con enlaces o repositorio; no se borra.'
     if command -v cygpath >/dev/null 2>&1; then
         command -v powershell.exe >/dev/null 2>&1 || fail 'No se pudo verificar enlaces de Windows.'
-        JPEF_CLEANUP_PATH="$(cygpath -aw "$custom_dir")" powershell.exe -NoProfile -NonInteractive -Command \
-            '$ErrorActionPreference="Stop"; $root=Get-Item -Force -LiteralPath $env:JPEF_CLEANUP_PATH; if (($root.Attributes -band [IO.FileAttributes]::ReparsePoint) -or (Get-ChildItem -Force -LiteralPath $root.FullName -Recurse -Attributes ReparsePoint | Select-Object -First 1)) {exit 1}' ||
+        local windows_approved=''
+        if [[ -n "$approved_link" ]]; then windows_approved=$(cygpath -aw "$approved_link") || return 1; fi
+        JPEF_CLEANUP_PATH="$(cygpath -aw "$custom_dir")" JPEF_CLEANUP_LINK="$windows_approved" powershell.exe -NoProfile -NonInteractive -Command \
+            '$ErrorActionPreference="Stop"; $root=Get-Item -Force -LiteralPath $env:JPEF_CLEANUP_PATH; if ($root.Attributes -band [IO.FileAttributes]::ReparsePoint) {exit 1}; $links=Get-ChildItem -Force -LiteralPath $root.FullName -Recurse -Attributes ReparsePoint | Where-Object { $_.FullName -ne $env:JPEF_CLEANUP_LINK -or $_.LinkType -ne "SymbolicLink" }; if ($links) {exit 1}' ||
             fail 'Carpeta con puntos de reanálisis o verificación incompleta; no se borra.'
     fi
     expected_dir=$(custom_cleanup_path "$custom_dir") || return 1
