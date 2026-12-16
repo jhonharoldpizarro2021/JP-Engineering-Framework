@@ -1,9 +1,9 @@
 framework: JP Engineering Framework
-framework_version: "2.0.0-rc.3"
-project_generator_version: "2.0.0-rc.3"
+framework_version: "2.0.0-rc.4"
+project_generator_version: "2.0.0-rc.4"
 release_status: release-candidate
 baseline_artifact: JPEF-v1.1.20-RC.zip
 baseline_sha256: 34fdd7588d77e75df98225a2fd5ba99073e1da9e7fc4206d5bca0966508ee44f
 release_branch: release/v2.0.0-rc.1
-platform_validation: "RC2 Windows WP and WooCommerce HTTP passed; RC3 workflow regression simulated; Windows/Docker rerun pending"
+platform_validation: "Linux application integration and scripted regressions verified; RC4 Windows Docker Desktop pending"
 language: es

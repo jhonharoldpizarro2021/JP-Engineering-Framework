@@ -1,5 +1,13 @@
 # Changelog
 
+## Project Generator 2.0.0-rc.4
+
+- WooCommerce 4: alta por lote desde una tabla de cuentas predefinida y pedidos de catálogo asociados al cliente que inicia sesión. Se añaden una descarga disponible y un reembolso separado; se conserva un pedido invitado, el catálogo y la importación masiva.
+- Se corrigieron tres fallos encontrados en pruebas reales con WooCommerce: el criterio de tienda nueva después de activar el plugin, la interferencia del asistente de Woo al activar Redis y la lectura desactualizada del pedido después de reembolsar. No se alteran tiendas existentes.
+- Bagisto conserva la versión 2.3.19, prepara vistas en un volumen Linux por proyecto, reintenta la disponibilidad HTTP y registra automáticamente el diagnóstico de las dos rutas. Laravel conserva su SQLite inicial, valida la migración y comprueba HTTP tras iniciar.
+- La administración permite inventariar y borrar únicamente un entorno de prueba comprobado y confirmado. No hay limpieza automática ni global.
+- Pruebas de aplicación reales en Linux y pruebas del menú con Docker simulado. Docker Desktop Windows en esta candidata sigue sin verificar.
+
 ## Project Generator 2.0.0-rc.3
 
 - Diagnóstico automático al abrir y perfil validado antes de elegir proyecto. Se retiran del submenú solo las entradas manuales 1/2; WooCommerce conserva el número 4.

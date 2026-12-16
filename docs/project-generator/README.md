@@ -1,4 +1,4 @@
-# Manual del Project Generator 2.0.0-rc.3
+# Manual del Project Generator 2.0.0-rc.4
 
 Este manual sustituye las instrucciones del motor Default para este candidato. Los documentos históricos no son instrucciones vigentes. Las opciones 10 a 14 siguen disponibles sin certificación de esta entrega.
 
@@ -31,8 +31,14 @@ Abre Docker Desktop, selecciona **Crear nuevo entorno**, pon un nombre que no ex
 
 Consulta la [matriz y guía de pruebas](RELEASE-NOTES-2.0.0-rc.1.md). Las verificaciones de HTTP en Bagisto no certifican la interfaz ni su catálogo; siguen pendientes frontend, login real y demo comercial.
 
-## Evidencia de esta candidata
+## Validación de esta candidata
 
-- En Windows, la rc.2 instaló WordPress con imágenes y WooCommerce con demo; el segundo reutilizó el núcleo WordPress del primero. También verificó HTTP del catálogo, producto y recursos; no se verificó un pedido real.
-- En la rc.3, `tests/woo-option4.sh` ejecuta el menú y los pasos de demo, HPOS, Redis, catálogo, carrito y comprobación del checkout con Docker, WP-CLI y HTTP simulados. No equivale a ejecutar WooCommerce real.
-- `tests/composer-staging.sh` simula una descarga, un fallo de Composer y una instalación parcial; verifica la preparación en Linux y que solo se publique una instalación completa. Queda por medir el tiempo y verificar Bagisto, Laravel y WooCommerce en Windows con Docker Desktop.
+- En Linux, con PHP 8.4 y MariaDB locales, WordPress 7.2 y WooCommerce 11.3.2 levantaron con Storefront, HPOS y Redis. Se inició sesión con la cuenta demo: tiene seis pedidos propios, una descarga disponible y un reembolso separado. El invitado no usa esa cuenta.
+- En Linux, Bagisto v2.3.19 inicializó base y administrador y respondió en portada y pantalla de acceso. Laravel 13 levantó en HTTP con su base SQLite migrada. La prueba de Bagisto usó PHP y MariaDB locales, no Docker Desktop.
+- El menú y la preparación de recursos se ejercitaron con un Docker simulado. Se verificó el archivo de entrega SHA-256. **La ejecución completa de esta candidata en Windows con Docker Desktop no está certificada.**
+
+Los accesos están en `ACCESOS-DEMO.local.txt`; en WooCommerce, entra con `jpef_prueba_customer` a **Mi cuenta**. La tienda que ya tenías instalada no se migra automáticamente. Para ver los nuevos datos demo, usa un nombre nuevo.
+
+## Limpiar un entorno de prueba
+
+En **Administrar entorno existente**, `listar-pruebas` solo muestra candidatos. `borrar-prueba` muestra qué se va a eliminar y exige escribir `BORRAR PRUEBA NOMBRE`. Si Docker no puede vincular el proyecto al clon actual, no borra. Conserva las imágenes, la caché compartida, los logs y el sitio protegido `jhonpizarro`. Nunca borra nada al clonar ni al arrancar.
