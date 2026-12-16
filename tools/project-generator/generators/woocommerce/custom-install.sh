@@ -28,6 +28,7 @@ ensure_woocommerce() {
         custom_wp option update woocommerce_coming_soon no || fail 'No se pudo publicar la tienda'
         custom_wp option update woocommerce_store_pages_only no || fail 'No se pudo configurar visibilidad'
         custom_wp cache flush || fail 'No se pudo limpiar cache'
+        jpef_demo_accounts 2
         printf "Importando fixture SQL por lotes...\n"
         custom_app sh -c 'set -e; f=$(mktemp); trap '\''rm -f "$f"'\'' EXIT; cat > "$f"; wp --allow-root --path=/var/www/html eval-file "$f"' < "$FRAMEWORK_ROOT/tools/project-generator/woocommerce-demo-seed.php" || fail 'Seed WooCommerce fallido'
         custom_wp eval 'global $wpdb; foreach (["wc_orders","wc_order_addresses","wc_order_operational_data","wc_orders_meta"] as $s) { $t=$wpdb->prefix.$s; if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s",$wpdb->esc_like($t)))!==$t) WP_CLI::error("Missing ".$t); } if (!\Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled()) WP_CLI::error("HPOS inactive");'

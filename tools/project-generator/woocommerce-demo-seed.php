@@ -164,7 +164,6 @@ function jp_bulk($table, $rows) {
 }
 $start=microtime(true); $now=gmdate('Y-m-d H:i:s'); $local=current_time('mysql'); $prefix=$wpdb->prefix;
 $pid=(int)$wpdb->get_var("SELECT MAX(ID) FROM {$wpdb->posts}")+1;
-$uid=(int)$wpdb->get_var("SELECT MAX(ID) FROM {$wpdb->users}")+1;
 $item=(int)$wpdb->get_var("SELECT MAX(order_item_id) FROM {$prefix}woocommerce_order_items")+1;
 $rows=[]; $add=function($table,$row) use (&$rows){$rows[$table][]=$row;};
 $type=get_term_by('slug','simple','product_type'); if (!$type) WP_CLI::error('Taxonomia simple ausente');
@@ -175,14 +174,42 @@ foreach ($dataset['products'] as $i=>[$sku,$name,$price,$stock,$cat]) {
  foreach ([$type->term_taxonomy_id,get_term($category_ids[$cat],'product_cat')->term_taxonomy_id] as $tid) $add($wpdb->term_relationships,['object_id'=>$id,'term_taxonomy_id'=>$tid,'term_order'=>0]);
  $add($prefix.'wc_product_meta_lookup',['product_id'=>$id,'sku'=>$sku,'min_price'=>$price,'max_price'=>$price,'stock_quantity'=>$stock,'stock_status'=>'instock','virtual'=>0,'downloadable'=>0,'total_sales'=>0]);
 }
+$customer_ids=[];
+$sample=get_user_by('login','jpef_prueba_customer');
+if (!$sample || !in_array('customer',$sample->roles,true) ||
+    get_user_meta($sample->ID,'_jpef_demo_role',true)!=='customer') WP_CLI::error('Falta el cliente demo con acceso.');
 foreach ($dataset['customers'] as $i=>[$email,$first,$last]) {
- $id=$uid+$i; $login='jpef_demo_'.($i+1); $add($wpdb->users,['ID'=>$id,'user_login'=>$login,'user_pass'=>'!','user_nicename'=>$login,'user_email'=>$email,'user_url'=>'','user_registered'=>$now,'user_activation_key'=>'','user_status'=>0,'display_name'=>"$first $last"]);
- foreach ([$prefix.'capabilities'=>serialize(['customer'=>true]),$prefix.'user_level'=>'0','first_name'=>$first,'last_name'=>$last,'billing_first_name'=>$first,'billing_last_name'=>$last,'billing_email'=>$email,'billing_country'=>'CO','billing_city'=>'Bogota','_jpef_demo_customer'=>'1'] as $k=>$v) $add($wpdb->usermeta,['user_id'=>$id,'meta_key'=>$k,'meta_value'=>$v]);
+ if ($i===0) {
+    $customer_ids[$i]=$sample->ID;
+    $dataset['customers'][$i]=[$sample->user_email,$first,$last];
+    continue;
+ }
+ $login='jpef_demo_'.($i+1); $existing=get_user_by('login',$login);
+ if ($existing && (
+     get_user_meta($existing->ID,'_jpef_demo_customer',true)!=='1' ||
+     $existing->user_email!==$email || !in_array('customer',$existing->roles,true)
+ )) WP_CLI::error('Cliente de fixture en conflicto; la cuenta existente no se modifica.');
+ if (!$existing && email_exists($email)) WP_CLI::error('Correo de fixture en conflicto; la cuenta existente no se modifica.');
+}
+foreach ($dataset['customers'] as $i=>[$email,$first,$last]) {
+ if ($i===0) continue;
+ $login='jpef_demo_'.($i+1); $existing=get_user_by('login',$login);
+ $id=$existing ? $existing->ID : wp_insert_user([
+    'user_login'=>$login,'user_pass'=>wp_generate_password(40,true,true),'user_email'=>$email,
+    'first_name'=>$first,'last_name'=>$last,'role'=>'customer','meta_input'=>[
+       'billing_first_name'=>$first,'billing_last_name'=>$last,'billing_email'=>$email,
+       'billing_country'=>'CO','billing_city'=>'Bogota','_jpef_demo_customer'=>'1',
+    ],
+ ]);
+ if (is_wp_error($id)) WP_CLI::error('No se pudo crear cliente sintético.');
+ $customer_ids[$i]=$id;
 }
 foreach ($dataset['orders'] as [$i,$ci,$pi,$qty]) {
  $id=$pid+count($dataset['products'])+$i-1; [$email,$first,$last]=$dataset['customers'][$ci]; [$sku,$name,$price]=$dataset['products'][$pi]; $total=$price*$qty; $status=['wc-on-hold','wc-processing','wc-completed','wc-pending','wc-cancelled','wc-failed'][$i % 6];
+ $customer_id=$customer_ids[$ci];
+ if ($i===1000) { $customer_id=0; $email='jpef-invitado@example.test'; $first='Cliente'; $last='Invitado'; }
  $add($wpdb->posts,$post($id,'','','shop_order_placehold','draft'));
- $add($prefix.'wc_orders',['id'=>$id,'status'=>$status,'currency'=>'COP','type'=>'shop_order','tax_amount'=>0,'total_amount'=>$total,'customer_id'=>$uid+$ci,'billing_email'=>$email,'date_created_gmt'=>$now,'date_updated_gmt'=>$now,'parent_order_id'=>0,'payment_method'=>'bacs','payment_method_title'=>'Transferencia (prueba)']);
+ $add($prefix.'wc_orders',['id'=>$id,'status'=>$status,'currency'=>'COP','type'=>'shop_order','tax_amount'=>0,'total_amount'=>$total,'customer_id'=>$customer_id,'billing_email'=>$email,'date_created_gmt'=>$now,'date_updated_gmt'=>$now,'parent_order_id'=>0,'payment_method'=>'bacs','payment_method_title'=>'Transferencia (prueba)']);
  foreach (['billing','shipping'] as $kind) $add($prefix.'wc_order_addresses',['order_id'=>$id,'address_type'=>$kind,'first_name'=>$first,'last_name'=>$last,'address_1'=>'Calle demo 1','city'=>'Bogota','state'=>'DC','postcode'=>'110111','country'=>'CO','email'=>$email]);
  $add($prefix.'wc_order_operational_data',['order_id'=>$id,'created_via'=>'admin','woocommerce_version'=>WC_VERSION,'order_key'=>'wc_order_'.bin2hex(random_bytes(12)),'prices_include_tax'=>0,'order_stock_reduced'=>0,'recorded_sales'=>0,'shipping_total_amount'=>0,'shipping_tax_amount'=>0,'discount_total_amount'=>0,'discount_tax_amount'=>0]);
  foreach (['_jpef_demo_order'=>'1','_jpef_demo_order_index'=>$i] as $k=>$v) $add($prefix.'wc_orders_meta',['order_id'=>$id,'meta_key'=>$k,'meta_value'=>$v]);
