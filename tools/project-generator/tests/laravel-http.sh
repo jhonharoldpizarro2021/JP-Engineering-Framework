@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 source tools/project-generator/environments/custom.sh
+source tools/project-generator/environments/admin-tools.sh
 custom_dir=$(mktemp -d)
 trap 'rm -rf "$custom_dir"' EXIT
 custom_name=laravel-mock
@@ -24,7 +25,7 @@ custom_compose() {
     return 0
 }
 mock_http=200
-(custom_start) > "$custom_dir/ok" 2>&1
+(custom_start) <<< n > "$custom_dir/ok" 2>&1
 grep -Fq 'Laravel verificado por HTTP: http://127.0.0.1:8090/ (HTTP 200)' "$custom_dir/ok"
 grep -Fq 'Servicios iniciados.' "$custom_dir/ok"
 mock_http=500

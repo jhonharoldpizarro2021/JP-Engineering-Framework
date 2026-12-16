@@ -261,9 +261,7 @@ custom_start() {
     esac
     custom_compose ps
     printf 'Servicios iniciados.\n'
-    if [[ $(custom_prompt "Iniciar herramientas graficas BD/Redis (s/n)" s) == s ]]; then
-        custom_tools_start || printf "Herramientas no iniciadas; aplicacion conservada.\n" >&2
-    fi
+    custom_tools_offer
 }
 # Read exact Compose ownership before deleting anything. Unverifiable orphans are inventory-only.
 custom_cleanup_list() {
