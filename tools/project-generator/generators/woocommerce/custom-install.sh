@@ -14,7 +14,8 @@ ensure_woocommerce() {
         custom_wp plugin is-active woocommerce || fail 'WooCommerce inactivo' 
         printf 'Verificando esquema WooCommerce antes de generar datos...\n'
         custom_wp eval 'if (!is_callable(["WC_Install","get_missing_base_tables"])) WP_CLI::error("Required WooCommerce schema API unavailable"); $missing=WC_Install::get_missing_base_tables(); if ($missing) { WC_Install::create_tables(); $missing=WC_Install::get_missing_base_tables(); } if ($missing) WP_CLI::error("Missing required tables: ".implode(", ",$missing)); WP_CLI::success("WooCommerce base schema verified");' || fail 'No se pudo inicializar el esquema WooCommerce'
-        if [[ $(custom_wp option get woocommerce_custom_orders_table_enabled 2>/dev/null || true) != yes ]]; then custom_wp wc hpos enable --for-new-shop || fail 'No se pudo habilitar HPOS'; fi
+        # Woo may record its install version during activation. Keep its normal compatibility and sync guards.
+        if [[ $(custom_wp option get woocommerce_custom_orders_table_enabled 2>/dev/null || true) != yes ]]; then custom_wp wc hpos enable || fail 'No se pudo habilitar HPOS'; fi
         custom_wp eval 'global $wpdb; foreach (["woocommerce_attribute_taxonomies","woocommerce_order_items","woocommerce_order_itemmeta","wc_product_meta_lookup","wc_orders","wc_order_addresses","wc_order_operational_data","wc_orders_meta"] as $s) { $t=$wpdb->prefix.$s; if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s",$wpdb->esc_like($t)))!==$t) WP_CLI::error("Missing ".$t); } if (!\Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled()) WP_CLI::error("HPOS inactive");' || fail 'Esquema WooCommerce o HPOS incompleto'
         printf "Configurando HPOS y Redis...\n"
         custom_wp option update woocommerce_hpos_datastore_caching_enabled yes || fail 'HPOS cache no configurada'
