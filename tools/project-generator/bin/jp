@@ -18,7 +18,7 @@ Opciones pendientes de validación: laravel, php, node, environment, existing.
 Los antiguos comandos de Default, limpieza global y reset ya no están disponibles.
 HELP
 }
-for module in core/logger.sh core/requirements.sh core/versions.sh core/profile.sh core/ports.sh infrastructure/docker/reuse.sh environments/custom.sh infrastructure/docker/project-files.sh menus/projects.sh generators/wordpress/custom-install.sh generators/wordpress/verify-http.sh generators/woocommerce/custom-install.sh generators/bagisto/custom-install.sh environments/admin-tools.sh; do
+for module in core/logger.sh core/session-lock.sh core/requirements.sh core/versions.sh core/profile.sh core/ports.sh infrastructure/docker/reuse.sh environments/custom.sh infrastructure/docker/project-files.sh menus/projects.sh generators/wordpress/custom-install.sh generators/wordpress/verify-http.sh generators/woocommerce/custom-install.sh generators/bagisto/custom-install.sh environments/admin-tools.sh; do
     source "$SCRIPT_DIR/../$module"
 done
 if [[ -f "$SCRIPT_DIR/../generators/wordpress/demo.sh" ]]; then
@@ -66,6 +66,11 @@ main() {
 case "${1:-help}" in
     help|-h|--help) main "$@";;
     *)
+        jp_session_lock_acquire || exit 1
+        trap 'jp_session_lock_release' EXIT
+        trap 'exit 130' INT
+        trap 'exit 143' TERM
+        trap 'exit 129' HUP
         mkdir -p "$PROJECTS_ROOT" "$FRAMEWORK_ROOT/logs"
         umask 077
         logfile=$(mktemp "$FRAMEWORK_ROOT/logs/jp-sesion-$(date +%Y%m%d-%H%M%S)-XXXXXXXX.log")
@@ -75,6 +80,6 @@ case "${1:-help}" in
         # Preserve command status and terminal input. Do not use a conditional around main.
         exec > >(tee -a "$logfile") 2>&1
         started=$SECONDS
-        trap 'rc=$?; printf "\n[JP] salida=%d duracion_total=%ss\nLog: %s\n" "$rc" "$((SECONDS-started))" "$logfile"' EXIT
+        trap 'rc=$?; jp_session_lock_release || :; printf "\n[JP] salida=%d duracion_total=%ss\nLog: %s\n" "$rc" "$((SECONDS-started))" "$logfile"' EXIT
         main "$@";;
 esac
