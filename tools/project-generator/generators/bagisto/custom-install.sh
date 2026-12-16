@@ -17,11 +17,16 @@ php -r '
     }
 '
 
+if [ -n "$(find "$app" -mindepth 1 -maxdepth 1 -name '.jpef-bagisto-publish.*' -print -quit)" ]; then
+    echo 'Hay una publicacion Bagisto interrumpida; archivos conservados. Use un entorno nuevo.' >&2
+    exit 1
+fi
+
 # Refuse unknown or old applications rather than overwriting them or silently downgrading.
 if [ -f composer.json ]; then
     php -r '
         $config = json_decode(file_get_contents("composer.json"), true, flags: JSON_THROW_ON_ERROR);
-        if (($config["name"] ?? "") !== "bagisto/bagisto" || !is_file("artisan") || !is_file("vendor/composer/installed.php")) {
+        if (($config["name"] ?? "") !== "bagisto/bagisto" || !is_file("artisan") || !is_file("vendor/composer/installed.php") || !is_file("vendor/autoload.php") || !is_file("public/index.php")) {
             fwrite(STDERR, "El directorio ya contiene una aplicacion distinta o incompleta; conservado sin cambios.".PHP_EOL);
             exit(1);
         }
@@ -42,15 +47,20 @@ if [ -n "$(find . -mindepth 1 -maxdepth 1 -print -quit)" ]; then
     exit 1
 fi
 
-# Stage on the same mount; relative vendor symlinks survive the move.
-stage=$(mktemp -d "$app/.jpef-bagisto.XXXXXX")
-cleanup() { rm -rf -- "$stage"; }
+# Composer unpacking stays on the container filesystem, off the Windows app mount.
+stage=$(mktemp -d /tmp/jpef-bagisto.XXXXXX)
+publish=
+promoting=0
+cleanup() {
+    rm -rf -- "$stage"
+    if [ -n "$publish" ] && [ "$promoting" = 0 ]; then rm -rf -- "$publish"; fi
+}
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 export COMPOSER_CACHE_DIR="${COMPOSER_CACHE_DIR:-/tmp/jpef-composer-cache}"
 export COMPOSER_PROCESS_TIMEOUT=300
-printf 'Instalando Bagisto %s (Composer: limite total de 15 minutos)\n' "$version"
+printf 'Instalando Bagisto %s en el sistema Linux del contenedor (Composer: limite total de 15 minutos)\n' "$version"
 if timeout -k 20s 900s composer --no-interaction create-project \
     --prefer-dist --no-progress --no-dev bagisto/bagisto "$stage/project" "$version" &&
     (cd "$stage/project" &&
@@ -64,27 +74,54 @@ fi
 test -f "$stage/project/artisan"
 test -f "$stage/project/public/index.php"
 test -f "$stage/project/vendor/autoload.php"
-if [ -n "$(find "$app" -mindepth 1 -maxdepth 1 ! -name "${stage##*/}" -print -quit)" ]; then
+if [ -n "$(find "$app" -mindepth 1 -maxdepth 1 -print -quit)" ]; then
     echo 'El directorio cambio durante la instalacion; contenido ajeno conservado.' >&2
     exit 1
 fi
-# Publish only after validation. Never delete existing project files.
-# On a partial move, preserve the staging directory for manual recovery.
-trap - EXIT
-for item in "$stage/project/"* "$stage/project/".[!.]* "$stage/project/"..?*; do
+publish=$(mktemp -d "$app/.jpef-bagisto-publish.XXXXXX")
+printf 'Copiando el paquete Bagisto verificado al directorio de la aplicacion.\n'
+if ! timeout -k 20s 900s cp -a -- "$stage/project/." "$publish/"; then
+    echo 'No se pudo copiar el paquete Bagisto; la aplicacion no se publico.' >&2
+    exit 1
+fi
+if [ -n "$(find "$app" -mindepth 1 -maxdepth 1 ! -name "${publish##*/}" -print -quit)" ]; then
+    echo 'El directorio cambio durante la copia; contenido ajeno conservado.' >&2
+    exit 1
+fi
+# Keep staging if promotion is interrupted; a retry must not treat it as ready.
+promoting=1
+set --
+rollback_publish() {
+    for name do
+        mv -T -n -- "$app/$name" "$publish/$name" || :
+        if [ -e "$app/$name" ] || [ -L "$app/$name" ]; then
+            printf 'No se pudo revertir %s; la preparacion queda en %s.\n' "$name" "$publish" >&2
+            return 1
+        fi
+    done
+    promoting=0
+}
+# Publish the public document root last.
+for item in "$publish/"* "$publish/".[!.]* "$publish/"..?* "$publish/public"; do
     [ -e "$item" ] || [ -L "$item" ] || continue
     name=${item##*/}
-    if [ -e "$app/$name" ] || [ -L "$app/$name" ]; then
-        printf 'Conflicto al publicar %s. La preparacion se conserva en %s.\n' "$name" "$stage" >&2
+    if [ "$name" = public ] && [ "${public_deferred:-0}" = 0 ]; then
+        public_deferred=1
+        continue
+    fi
+    if ! mv -T -n -- "$item" "$app/$name" || [ -e "$item" ] || [ -L "$item" ]; then
+        rollback_publish "$@" || exit 1
+        echo 'No se pudo publicar Bagisto; contenido ajeno conservado.' >&2
         exit 1
     fi
-    if ! mv -- "$item" "$app/$name"; then
-        printf 'No se pudo publicar %s. La preparacion se conserva en %s.\n' "$name" "$stage" >&2
-        exit 1
-    fi
+    set -- "$@" "$name"
 done
-printf '%s\n' "$version" > "$app/.jpef-bagisto-version"
-rmdir -- "$stage/project" "$stage"
+if ! (set -C; printf '%s\n' "$version" > "$app/.jpef-bagisto-version"); then
+    rollback_publish "$@" || exit 1
+    echo 'No se pudo registrar Bagisto; contenido ajeno conservado.' >&2
+    exit 1
+fi
+promoting=0
 printf 'Bagisto %s preparado; no se aplicaron migraciones ni datos de ejemplo.\n' "$version"
 BAGISTO_INSTALL
 }
