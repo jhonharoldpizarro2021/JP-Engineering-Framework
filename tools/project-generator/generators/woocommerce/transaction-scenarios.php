@@ -82,6 +82,10 @@ if (!$refunded->get_refunds()) {
     ]);
     if (is_wp_error($refund)) WP_CLI::error($refund->get_error_message());
 }
-if (!$refunded->has_status('refunded')) WP_CLI::error('El reembolso demo no quedó registrado.');
+// wc_create_refund() loads and updates its own order instance. Re-read persistent state.
+$refunded=wc_get_order($refunded->get_id());
+if (!$refunded || !$refunded->has_status('refunded') || !$refunded->get_refunds()) {
+    WP_CLI::error('El reembolso demo no quedó registrado.');
+}
 update_option('jpef_transactions_demo_ready','yes',false);
 WP_CLI::success('Cliente demo con descarga disponible y pedido reembolsado separado; sin pasarela.');
