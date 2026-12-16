@@ -178,31 +178,25 @@ $customer_ids=[];
 $sample=get_user_by('login','jpef_prueba_customer');
 if (!$sample || !in_array('customer',$sample->roles,true) ||
     get_user_meta($sample->ID,'_jpef_demo_role',true)!=='customer') WP_CLI::error('Falta el cliente demo con acceso.');
-foreach ($dataset['customers'] as $i=>[$email,$first,$last]) {
- if ($i===0) {
-    $customer_ids[$i]=$sample->ID;
-    $dataset['customers'][$i]=[$sample->user_email,$first,$last];
-    continue;
- }
- $login='jpef_demo_'.($i+1); $existing=get_user_by('login',$login);
- if ($existing && (
-     get_user_meta($existing->ID,'_jpef_demo_customer',true)!=='1' ||
-     $existing->user_email!==$email || !in_array('customer',$existing->roles,true)
- )) WP_CLI::error('Cliente de fixture en conflicto; la cuenta existente no se modifica.');
- if (!$existing && email_exists($email)) WP_CLI::error('Correo de fixture en conflicto; la cuenta existente no se modifica.');
-}
+// The login-capable customer is from the predefined WP account table.
+$customer_ids[0]=$sample->ID;
+[,$first,$last]=$dataset['customers'][0];
+$dataset['customers'][0]=[$sample->user_email,$first,$last];
+// Synthetic customers cannot log in: preserve the existing bulk SQL performance
+// and do not generate or publish hundreds of passwords.
+$next_user_id=(int)$wpdb->get_var("SELECT MAX(ID) FROM {$wpdb->users}")+1;
 foreach ($dataset['customers'] as $i=>[$email,$first,$last]) {
  if ($i===0) continue;
  $login='jpef_demo_'.($i+1); $existing=get_user_by('login',$login);
- $id=$existing ? $existing->ID : wp_insert_user([
-    'user_login'=>$login,'user_pass'=>wp_generate_password(40,true,true),'user_email'=>$email,
-    'first_name'=>$first,'last_name'=>$last,'role'=>'customer','meta_input'=>[
-       'billing_first_name'=>$first,'billing_last_name'=>$last,'billing_email'=>$email,
-       'billing_country'=>'CO','billing_city'=>'Bogota','_jpef_demo_customer'=>'1',
-    ],
- ]);
- if (is_wp_error($id)) WP_CLI::error('No se pudo crear cliente sintético.');
+ if ($existing || email_exists($email)) WP_CLI::error('Cliente de fixture en conflicto; la cuenta existente no se modifica.');
+ $id=$next_user_id++;
  $customer_ids[$i]=$id;
+ $add($wpdb->users,['ID'=>$id,'user_login'=>$login,'user_pass'=>'!','user_nicename'=>$login,'user_email'=>$email,'user_url'=>'','user_registered'=>$now,'user_activation_key'=>'','user_status'=>0,'display_name'=>"$first $last"]);
+ foreach ([
+    $prefix.'capabilities'=>serialize(['customer'=>true]),$prefix.'user_level'=>'0',
+    'first_name'=>$first,'last_name'=>$last,'billing_first_name'=>$first,'billing_last_name'=>$last,
+    'billing_email'=>$email,'billing_country'=>'CO','billing_city'=>'Bogota','_jpef_demo_customer'=>'1',
+ ] as $key=>$value) $add($wpdb->usermeta,['user_id'=>$id,'meta_key'=>$key,'meta_value'=>$value]);
 }
 foreach ($dataset['orders'] as [$i,$ci,$pi,$qty]) {
  $id=$pid+count($dataset['products'])+$i-1; [$email,$first,$last]=$dataset['customers'][$ci]; [$sku,$name,$price]=$dataset['products'][$pi]; $total=$price*$qty; $status=['wc-on-hold','wc-processing','wc-completed','wc-pending','wc-cancelled','wc-failed'][$i % 6];

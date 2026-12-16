@@ -2,6 +2,7 @@
 // Only invoked by the fresh-local-demo path; no gateway or notification is used.
 if (!defined('ABSPATH') || !class_exists('WooCommerce')) exit(1);
 if (get_option('jpef_transactions_demo_ready') === 'yes') return;
+add_filter('pre_wp_mail', '__return_true', PHP_INT_MAX);
 if (get_option('jpef_bulk_fixture_complete') !== 'yes') WP_CLI::error('Falta el fixture de tienda');
 if (!\Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled()) WP_CLI::error('HPOS no activo');
 

@@ -55,7 +55,14 @@ case "$1" in
         case "$2 ${3:-}" in
             '-s ') cat >/dev/null; : > "$JPEF_TEST_STATE/core";;
             *'tar -xf'*) tar -tf - > "$JPEF_TEST_STATE/photos";;
-            *'eval-file'*) cat >> "$JPEF_TEST_STATE/seed-input";;
+            *'eval-file'*)
+                if [[ ${5:-} == 2 ]]; then
+                    cat > "$JPEF_TEST_STATE/accounts-input"
+                    grep -Fq 'jpef_prueba_customer' "$JPEF_TEST_STATE/accounts-input"
+                    printf 'Rol: shop_manager\nRol: customer\n'
+                else
+                    cat >> "$JPEF_TEST_STATE/seed-input"
+                fi;;
             *'chown'*) ;;
             *) printf 'Mock sh inesperado\n' >&2; exit 98;;
         esac;;
@@ -120,6 +127,7 @@ grep -Fq 'Rol: shop_manager' "$p/ACCESOS-DEMO.local.txt"
 grep -Fq 'Rol: customer' "$p/ACCESOS-DEMO.local.txt"
 grep -Fxq 'portada.jpg' "$work/photos"
 test -s "$work/seed-input"
+test -s "$work/accounts-input"
 grep -Fq 'name: jpef-package-cache-v2' "$p/compose.yml"
 grep -Fq '[Recurso css]' "$work/menu"; grep -Fq '[Recurso js]' "$work/menu"
 printf 'PASS: opción 4 via menú real, demo, roles, HPOS, Redis, carrito y checkout (Docker/WP-CLI/HTTP simulados).\n'
