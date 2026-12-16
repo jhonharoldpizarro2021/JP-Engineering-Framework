@@ -14,7 +14,10 @@ set -eu
 test -d "$COMPOSER_CACHE_DIR"
 case " $* " in
     *' check-platform-reqs '*) exit 0;;
-    *' laravel/laravel project '*) project="$PWD/project"; case "$project" in /tmp/jpef-laravel.*/project) ;; *) exit 97;; esac;;
+    *' laravel/laravel project '*)
+        test "${COMPOSER_PROCESS_TIMEOUT:-}" = 900
+        test "${COMPOSER_MAX_PARALLEL_PROCESSES:-}" = 4
+        project="$PWD/project"; case "$project" in /tmp/jpef-laravel.*/project) ;; *) exit 97;; esac;;
     *' bagisto/bagisto '*) while [ "$1" != bagisto/bagisto ]; do shift; done
         project=$2; test "$3" = v2.3.19; case "$project" in /tmp/jpef-bagisto.*/project) ;; *) exit 97;; esac;;
     *) exit 97;;

@@ -133,9 +133,13 @@ custom_laravel_install() {
         publish=
         trap '\''rm -rf -- "$work"; if [ -n "$publish" ]; then rm -rf -- "$publish"; fi'\'' EXIT
         trap "exit 1" HUP INT TERM
-        printf "%s\n" "Laravel: Composer extrae en el sistema de archivos Linux del contenedor."
+        printf "%s\n" "Laravel: Composer extrae en Linux; maximo 4 procesos y 900 s por proceso."
         cd "$work"
-        composer create-project --no-interaction --prefer-dist laravel/laravel project
+        if ! COMPOSER_PROCESS_TIMEOUT=900 COMPOSER_MAX_PARALLEL_PROCESSES=4 \
+            composer create-project --no-interaction --prefer-dist laravel/laravel project; then
+            printf "%s\n" "Laravel: Composer no termino; no se publicaron archivos. Revise el error anterior." >&2
+            exit 1
+        fi
         if ! ready "$work/project"; then
             printf "%s\n" "Laravel incompleto tras Composer; no se publicaron archivos." >&2
             exit 1
