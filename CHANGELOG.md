@@ -1,5 +1,12 @@
 # Changelog
 
+## Project Generator 2.0.0-rc.3
+
+- Diagnóstico automático al abrir y perfil validado antes de elegir proyecto. Se retiran del submenú solo las entradas manuales 1/2; WooCommerce conserva el número 4.
+- Un log por intento en `logs/` con tecnología, cliente y fecha; el error muestra la ruta. Los logs de sesión y los antiguos se conservan.
+- Bagisto v2.3.19 y Laravel preparan Composer en Linux y comprueban los archivos antes de publicar al montaje local. No se sobrescriben proyectos incompletos; se conserva la caché de descargas.
+- WordPress y WooCommerce ya pasaron instalación real en Windows en la rc.2. En la rc.3 pasó la regresión simulada de la opción 4 y el arnés de extracción de Composer; queda pendiente probar Docker Desktop real en esta candidata.
+
 ## Project Generator 2.0.0-rc.2
 
 - Único ajuste funcional: preservar LF en el script de extensiones PHP al preparar el contexto Docker, incluso si el checkout de Windows entregó CRLF. No cambia el contenido funcional del script ni los instaladores de WP/WooCommerce.
