@@ -317,7 +317,7 @@ custom_cleanup_plan() {
     for v in $volumes; do
         row=$(docker volume inspect --format '{{index .Labels "com.docker.compose.project"}}|{{index .Labels "com.docker.compose.volume"}}' "$v") || return 1
         IFS='|' read -r own kind <<< "$row"
-        [[ $own == "$project" && $kind =~ ^(dbdata|wpdata)$ && $v == "${project}_$kind" ]] ||
+        [[ $own == "$project" && $kind =~ ^(dbdata|wpdata|bagisto-views)$ && $v == "${project}_$kind" ]] ||
             fail 'Volumen no reconocido; no se borra nada.'
         cleanup_volumes+=("$v")
     done

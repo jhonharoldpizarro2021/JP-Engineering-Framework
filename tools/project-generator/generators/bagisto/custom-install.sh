@@ -130,7 +130,7 @@ BAGISTO_INSTALL
 # interactive installer: v2.3.19 invokes db:wipe and migrate:fresh unconditionally.
 custom_bagisto_initialize() {
     local origin=${1:?Falta el origen local de Bagisto}
-    local file="$custom_dir/bagisto-admin.credentials" password route http
+    local file="$custom_dir/bagisto-admin.credentials" password
     [[ $origin =~ ^http://127[.]0[.]0[.]1:[0-9]+$ ]] || { printf 'Origen local Bagisto invalido.\n' >&2; return 1; }
     if [[ -d "$custom_dir/initdb" ]] && [[ -n $(find "$custom_dir/initdb" -mindepth 1 -maxdepth 1 -print -quit) ]]; then
         printf 'Hay archivos de importacion en initdb; no se inicializa la base.\n' >&2
@@ -157,6 +157,20 @@ chdir('/var/www/html');
 try {
     if (!is_file('.jpef-bagisto-version') || trim(file_get_contents('.jpef-bagisto-version')) !== 'v2.3.19') {
         throw new RuntimeException('No hay una instalacion Bagisto nueva gestionada por JPEF.');
+    }
+    // Bagisto 2.3.19 hardcodes storage/framework/views.
+    if (getenv('JPEF_BAGISTO_COMPILED_VIEWS') === '/var/cache/jpef-bagisto-views') {
+        $viewPath = 'config/view.php';
+        $viewConfig = file_get_contents($viewPath);
+        if ($viewConfig === false) throw new RuntimeException('No se pudo leer la configuracion de vistas de Bagisto.');
+        $stock = "realpath(storage_path('framework/views'))";
+        $wired = "env('JPEF_BAGISTO_COMPILED_VIEWS', ".$stock.")";
+        if (!str_contains($viewConfig, $wired)) {
+            if (substr_count($viewConfig, $stock) !== 1) throw new RuntimeException('Configuracion de vistas no reconocida; se conserva sin cambios.');
+            if (file_put_contents($viewPath, str_replace($stock, $wired, $viewConfig), LOCK_EX) === false) {
+                throw new RuntimeException('No se pudo habilitar el volumen de vistas de Bagisto.');
+            }
+        }
     }
     foreach (['DB_HOST'=>'db','DB_DATABASE'=>'app','DB_USERNAME'=>'app'] as $key => $value) {
         if (getenv($key) !== $value) throw new RuntimeException('La base no corresponde al entorno local nuevo de JPEF.');
@@ -247,15 +261,65 @@ BAGISTO_INIT_PHP
         JPEF_BAGISTO_ORIGIN=$1
         IFS= read -r JPEF_BAGISTO_ADMIN
         export JPEF_BAGISTO_ORIGIN JPEF_BAGISTO_ADMIN
+        if [ "${JPEF_BAGISTO_COMPILED_VIEWS:-}" = /var/cache/jpef-bagisto-views ]; then
+            install -d -m 0775 -o www-data -g www-data "$JPEF_BAGISTO_COMPILED_VIEWS"
+        fi
         timeout -k 15s 480s php
         chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
         chmod -R u+rwX,g+rwX /var/www/html/storage /var/www/html/bootstrap/cache
     ' sh "$origin" || return 1
 
-    for route in '/' '/admin/login'; do
-        http=$(curl --noproxy '*' -fsS --connect-timeout 4 --max-time 20 -o /dev/null -w '%{http_code}' "$origin$route") && [[ $http == 200 ]] ||
-            { printf 'Bagisto instalado, pero fallo la comprobacion HTTP de %s (HTTP %s).\n' "$origin$route" "${http:-sin respuesta}" >&2; return 1; }
-    done
+    custom_bagisto_wait_http "$origin" || return 1
     printf 'Bagisto verificado por HTTP: %s/ y %s/admin/login\n' "$origin" "$origin"
     printf 'Credenciales de administrador (archivo privado): %s\n' "$file"
+}
+
+# A cold site may compile views on first request. Require a complete HTTP response.
+custom_bagisto_wait_http() {
+    local origin=$1 route http attempt
+    for route in '/' '/admin/login'; do
+        printf 'Comprobando Bagisto HTTP: %s%s\n' "$origin" "$route"
+        for attempt in 1 2 3 4; do
+            if ! http=$(curl --noproxy '*' -sS --connect-timeout 4 --max-time 30 \
+                -o /dev/null -w '%{http_code}' "$origin$route" 2>/dev/null); then
+                http=000
+            fi
+            [[ $http != 200 ]] || break
+            printf 'Bagisto %s: intento %s/4, HTTP %s.\n' "$route" "$attempt" "${http:-000}"
+            case "${http:-000}" in 000|502|503|504) ;; *) break ;; esac
+            [[ $attempt == 4 ]] || sleep 3
+        done
+        if [[ $http != 200 ]]; then
+            printf 'Bagisto no supero HTTP en %s (HTTP %s); aplicacion y base conservadas.\n' "$route" "${http:-000}" >&2
+            custom_bagisto_http_diagnostics
+            return 1
+        fi
+    done
+}
+
+custom_bagisto_http_diagnostics() {
+    local -a services
+    printf 'Diagnostico automatico de Bagisto (ultimas 60 lineas por servicio):\n' >&2
+    custom_compose ps --all --format '{{.Service}} {{.State}}' 2>/dev/null || :
+    services=(app)
+    if custom_compose config --services 2>/dev/null | grep -qx web; then services+=(web); fi
+    custom_compose logs --no-color --tail 60 "${services[@]}" 2>&1 | custom_bagisto_log_categories 'Apache/PHP o Nginx' || :
+    custom_compose exec -T app sh -c '
+        for file in /var/www/html/storage/logs/laravel*.log; do
+            [ -f "$file" ] || continue
+            tail -n 60 -- "$file"
+        done
+    ' 2>&1 | custom_bagisto_log_categories 'Laravel' || :
+}
+
+custom_bagisto_log_categories() {
+    LC_ALL=C awk -v source="$1" '
+        { s = tolower($0) }
+        s ~ /permission denied|operation not permitted|not writable/ { perm++ }
+        s ~ /sqlstate|connection refused|connection reset/ { db++ }
+        s ~ /timed out|timeout|maximum execution time/ { tm++ }
+        s ~ /fatal error|uncaught|exception|memory size/ { fatal++ }
+        s ~ /upstream|fastcgi|proxy_fcgi/ { gateway++ }
+        END { printf "%s: permisos=%d, conexion=%d, timeout=%d, errores PHP=%d, proxy=%d\n", source, perm, db, tm, fatal, gateway }
+    ' >&2
 }
