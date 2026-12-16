@@ -21,6 +21,29 @@ wait_project_database() {
     if ((i>20)); then custom_compose ps >&2; custom_compose logs --tail=60 db app >&2; fail 'BD no disponible; revise errores anteriores. Datos conservados.'; fi
 }
 
+# WP-CLI prints "Downloading" even when no archive is transferred.
+jpef_report_wordpress_package() {
+    local output="$1" line version=
+    while IFS= read -r line; do
+        case "$line" in
+            "[Paquete WordPress] versión oficial "*) version=${line##* };;
+        esac
+    done <<< "$output"
+    if [[ -n $version && $output == *"Using cached file "* ]]; then
+        printf 'Reutilizando WordPress %s desde el caché local.\n' "$version"
+    elif [[ -n $version && $output == *"Downloading WordPress "* ]]; then
+        printf 'WordPress %s descargado por Internet.\n' "$version"
+    else
+        printf 'Paquete de WordPress preparado.\n'
+    fi
+    while IFS= read -r line; do
+        case "$line" in
+            "Downloading WordPress "*|"Using cached file "*|"Success: WordPress downloaded.") ;;
+            *) printf '%s\n' "$line";;
+        esac
+    done <<< "$output"
+}
+
 # @function ensure_wordpress_core
 # @purpose ensure wordpress core.
 # @params Sin posiciones detectadas; puede usar $@ o contexto.
@@ -31,8 +54,9 @@ wait_project_database() {
 ensure_wordpress_core() {
     printf 'Verificando integridad del nucleo WordPress...\n'
     if ! custom_wp core verify-checksums; then
-        printf 'Descargando nucleo limpio en Linux; se conserva wp-content y wp-config.php...\n'
-        custom_app sh -s <<'JPEF_CORE' || fail 'Descarga, verificación o copia WordPress fallida'
+        local package_output
+        printf 'Preparando el núcleo de WordPress; se conservan wp-content y wp-config.php...\n'
+        if ! package_output=$(custom_app sh -s 2>&1 <<'JPEF_CORE'
 set -eu
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
@@ -52,6 +76,14 @@ wp --allow-root --path="$d" core verify-checksums --version="$v" --locale=en_US
 cp -a "$d/." /var/www/html/
 echo 'Paquete verificado; núcleo copiado'
 JPEF_CORE
+        ); then
+            printf '%s\n' "$package_output" >&2
+            fail 'No se pudo preparar o verificar el paquete de WordPress'
+        fi
+        if [[ -n ${JP_LOG_FILE:-} && -f $JP_LOG_FILE ]]; then
+            { printf '\n[WP-CLI: salida original del paquete]\n%s\n' "$package_output"; } >> "$JP_LOG_FILE"
+        fi
+        jpef_report_wordpress_package "$package_output"
         custom_wp core verify-checksums || fail 'Nucleo WordPress incompleto; no se ejecutara core install'
     fi
     custom_app test -r /var/www/html/wp-settings.php || fail 'wp-settings.php ausente'
