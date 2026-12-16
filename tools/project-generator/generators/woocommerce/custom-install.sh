@@ -22,8 +22,9 @@ ensure_woocommerce() {
         custom_wp config set WP_REDIS_HOST redis
         custom_wp config set WP_REDIS_CLIENT predis
         if ! custom_wp plugin is-installed redis-cache; then custom_wp plugin install redis-cache; fi
-        custom_wp plugin activate redis-cache
-        custom_wp redis enable || fail 'Redis no habilitado'
+        # Do not load Woo onboarding callbacks in the two Redis setup commands.
+        custom_wp --skip-plugins=woocommerce plugin activate redis-cache || fail 'No se pudo activar Redis Object Cache'
+        custom_wp --skip-plugins=woocommerce redis enable || fail 'Redis no habilitado'
         custom_wp eval 'if (!wp_using_ext_object_cache()) WP_CLI::error("Object cache inactive"); $k="jpef_probe"; wp_cache_set($k,"ok","jpef",60); if (wp_cache_get($k,"jpef")!=="ok") WP_CLI::error("Cache probe failed");' 
         printf 'Configurando tienda publica de demostracion...\n'
         custom_wp option update woocommerce_coming_soon no || fail 'No se pudo publicar la tienda'

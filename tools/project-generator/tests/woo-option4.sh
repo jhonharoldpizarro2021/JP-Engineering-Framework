@@ -29,6 +29,7 @@ esac
 case "$1" in
     wp)
         shift 3
+        if [[ $1 == --skip-plugins=woocommerce ]]; then shift; fi
         case "$1 $2" in
             'option get')
                 case "$3" in
