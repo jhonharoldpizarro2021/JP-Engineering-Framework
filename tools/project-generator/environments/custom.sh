@@ -72,6 +72,7 @@ custom_environment() {
     mode=$(custom_prompt 'BD: 1 vacia, 2 importar SQL, 3 escribir SQL de tablas/datos' 1)
     sql=''
     case "$mode" in 1) ;; 2) sql=$(custom_prompt 'Ruta SQL (Git Bash: /c/... o C:/...)' ''); [[ -f "$sql" ]] || fail 'SQL no encontrado';; 3) ;; *) fail 'Modo BD invalido';; esac
+    validate_profile
     if [[ -n $requested_target ]]; then custom_target "$requested_target"; else project_menu; fi
 }
 # @function custom_target
@@ -79,12 +80,11 @@ custom_environment() {
 # @params $1
 # @return Estado Bash; errores segun contrato del cuerpo.
 # @context Contexto Bash heredado del orquestador; revisar variables locales y globales.
-# @related custom_available_port, custom_dir, custom_prompt, custom_start, render_nginx_config, render_php_image, render_project_compose, validate_profile
+# @related custom_available_port, custom_dir, custom_prompt, custom_start, render_nginx_config, render_php_image, render_project_compose
 # @principles SRP: objetivo de separacion; cumplimiento sujeto a pruebas.
 custom_target() {
     local target
     case "$1" in wordpress) target=1;; woocommerce) target=2;; laravel) target=3;; bagisto|service-store) target=4;; php) target=5;; node) target=6;; environment) target=7;; existing) target=8;; *) fail 'Proyecto no soportado por motor unificado.';; esac
-    validate_profile
     if [[ $target =~ ^[12]$ && $mode != 1 ]]; then fail 'El instalador demo WP/Woo requiere una BD nueva. No se modificará el SQL de una instalación existente.'; fi
     if [[ $target =~ ^[124]$ && ! $db =~ ^(mysql|mariadb)$ ]]; then fail 'Este proyecto requiere MySQL/MariaDB'; fi
     if [[ $target == 6 ]]; then node=$(custom_prompt 'Version Node.js' 22); [[ $node =~ ^[0-9]+(\.[0-9]+)*$ ]] || fail 'Version Node invalida'; fi
