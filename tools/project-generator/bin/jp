@@ -66,9 +66,10 @@ main() {
 case "${1:-help}" in
     help|-h|--help) main "$@";;
     *)
-        mkdir -p "$PROJECTS_ROOT" "$RUNTIME_ROOT/logs"
+        mkdir -p "$PROJECTS_ROOT" "$FRAMEWORK_ROOT/logs"
         umask 077
-        logfile=$(mktemp "$RUNTIME_ROOT/logs/jp-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX.log")
+        logfile=$(mktemp "$FRAMEWORK_ROOT/logs/jp-sesion-$(date +%Y%m%d-%H%M%S)-XXXXXXXX.log")
+        export JP_LOG_FILE="$logfile"
         chmod 600 "$logfile"
         printf 'Log: %s\n' "$logfile"
         # Preserve command status and terminal input. Do not use a conditional around main.

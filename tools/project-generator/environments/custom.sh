@@ -85,6 +85,7 @@ custom_environment() {
 custom_target() {
     local target
     case "$1" in wordpress) target=1;; woocommerce) target=2;; laravel) target=3;; bagisto|service-store) target=4;; php) target=5;; node) target=6;; environment) target=7;; existing) target=8;; *) fail 'Proyecto no soportado por motor unificado.';; esac
+    jp_start_attempt_log "$target" "$custom_name"
     if [[ $target =~ ^[12]$ && $mode != 1 ]]; then fail 'El instalador demo WP/Woo requiere una BD nueva. No se modificará el SQL de una instalación existente.'; fi
     if [[ $target =~ ^[124]$ && ! $db =~ ^(mysql|mariadb)$ ]]; then fail 'Este proyecto requiere MySQL/MariaDB'; fi
     if [[ $target == 6 ]]; then node=$(custom_prompt 'Version Node.js' 22); [[ $node =~ ^[0-9]+(\.[0-9]+)*$ ]] || fail 'Version Node invalida'; fi
@@ -173,6 +174,7 @@ custom_laravel_install() {
 custom_start() {
     local target
     target=$(cat "$custom_dir/project-target")
+    jp_start_attempt_log "$target" "$custom_name"
     require_docker
     command -v timeout >/dev/null || fail "Falta timeout de Git Bash"
     unset JPEF_APP_IMAGE

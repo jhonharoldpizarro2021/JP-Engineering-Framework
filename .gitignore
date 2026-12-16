@@ -25,6 +25,7 @@ coverage/
 
 
 # Proyectos generados y runtime local
+/logs/
 /03 Proyectos/generated/*
 !/03 Proyectos/generated/.gitkeep
 !/03 Proyectos/generated/README.md
