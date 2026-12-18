@@ -51,7 +51,12 @@ fi
 stage=$(mktemp -d /tmp/jpef-bagisto.XXXXXX)
 publish=
 promoting=0
+copy_pid=
 cleanup() {
+    if [ -n "$copy_pid" ]; then
+        kill "$copy_pid" 2>/dev/null || :
+        wait "$copy_pid" 2>/dev/null || :
+    fi
     rm -rf -- "$stage"
     if [ -n "$publish" ] && [ "$promoting" = 0 ]; then rm -rf -- "$publish"; fi
 }
@@ -60,6 +65,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 export COMPOSER_CACHE_DIR="${COMPOSER_CACHE_DIR:-/tmp/jpef-composer-cache}"
 export COMPOSER_PROCESS_TIMEOUT=300
+composer_started=$(date +%s)
 printf 'Instalando Bagisto %s en el sistema Linux del contenedor (Composer: limite total de 15 minutos)\n' "$version"
 if timeout -k 20s 900s composer --no-interaction create-project \
     --prefer-dist --no-progress --no-dev bagisto/bagisto "$stage/project" "$version" &&
@@ -71,6 +77,7 @@ else
     printf 'Composer no termino para Bagisto %s (codigo %s); la aplicacion no se publico.\n' "$version" "$rc" >&2
     exit "$rc"
 fi
+printf 'Dependencias Bagisto verificadas (%s s).\n' "$(( $(date +%s) - composer_started ))"
 test -f "$stage/project/artisan"
 test -f "$stage/project/public/index.php"
 test -f "$stage/project/vendor/autoload.php"
@@ -79,11 +86,27 @@ if [ -n "$(find "$app" -mindepth 1 -maxdepth 1 -print -quit)" ]; then
     exit 1
 fi
 publish=$(mktemp -d "$app/.jpef-bagisto-publish.XXXXXX")
-printf 'Copiando el paquete Bagisto verificado al directorio de la aplicacion.\n'
-if ! timeout -k 20s 900s cp -a -- "$stage/project/." "$publish/"; then
+copy_started=$(date +%s)
+printf 'Copiando el paquete Bagisto al directorio de la aplicacion.\n'
+# Poll the bounded copy to report elapsed time without listing application files.
+timeout -k 20s 900s cp -a -- "$stage/project/." "$publish/" &
+copy_pid=$!
+while kill -0 "$copy_pid" 2>/dev/null; do
+    sleep 1
+    elapsed=$(( $(date +%s) - copy_started ))
+    if [ "$elapsed" -ge "${next_progress:-10}" ] && kill -0 "$copy_pid" 2>/dev/null; then
+        printf 'Bagisto: copiando archivos (%s s transcurridos).\n' "$elapsed"
+        next_progress=$((elapsed + 10))
+    fi
+done
+if wait "$copy_pid"; then
+    copy_pid=
+else
+    copy_pid=
     echo 'No se pudo copiar el paquete Bagisto; la aplicacion no se publico.' >&2
     exit 1
 fi
+printf 'Paquete Bagisto copiado (%s s).\n' "$(( $(date +%s) - copy_started ))"
 if [ -n "$(find "$app" -mindepth 1 -maxdepth 1 ! -name "${publish##*/}" -print -quit)" ]; then
     echo 'El directorio cambio durante la copia; contenido ajeno conservado.' >&2
     exit 1
@@ -131,6 +154,7 @@ BAGISTO_INSTALL
 custom_bagisto_initialize() {
     local origin=${1:?Falta el origen local de Bagisto}
     local file="$custom_dir/bagisto-admin.credentials" password
+    local started=$SECONDS
     [[ $origin =~ ^http://127[.]0[.]0[.]1:[0-9]+$ ]] || { printf 'Origen local Bagisto invalido.\n' >&2; return 1; }
     if [[ -d "$custom_dir/initdb" ]] && [[ -n $(find "$custom_dir/initdb" -mindepth 1 -maxdepth 1 -print -quit) ]]; then
         printf 'Hay archivos de importacion en initdb; no se inicializa la base.\n' >&2
@@ -148,6 +172,7 @@ custom_bagisto_initialize() {
     chmod 600 "$file" || return 1
     password=$(sed -n 's/^Contrasena: //p' "$file")
     [[ $password =~ ^[[:xdigit:]]{48}$ ]] || return 1
+    printf 'Bagisto: preparando base, administrador y permisos web.\n'
     {
         printf '%s\n' "$password"
         cat <<'BAGISTO_INIT_PHP'
@@ -265,32 +290,64 @@ BAGISTO_INIT_PHP
             install -d -m 0775 -o www-data -g www-data "$JPEF_BAGISTO_COMPILED_VIEWS"
         fi
         timeout -k 15s 480s php
+        printf "Bagisto: ajustando permisos de almacenamiento y cache.\n"
         chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
         chmod -R u+rwX,g+rwX /var/www/html/storage /var/www/html/bootstrap/cache
     ' sh "$origin" || return 1
 
+    printf 'Bagisto: base y permisos listos (%s s).\n' "$((SECONDS-started))"
     custom_bagisto_wait_http "$origin" || return 1
     printf 'Bagisto verificado por HTTP: %s/ y %s/admin/login\n' "$origin" "$origin"
     printf 'Credenciales de administrador (archivo privado): %s\n' "$file"
 }
 
-# A cold site may compile views on first request. Require a complete HTTP response.
+# Check the published port before building the application. The probe path does
+# not need to exist; a 404 proves the HTTP route works before Composer starts.
+custom_bagisto_preflight_http() {
+    local origin=$1 http rc attempt
+    [[ $origin =~ ^http://127[.]0[.]0[.]1:[0-9]+$ ]] || { printf 'Bagisto: puerto local invalido.\n' >&2; return 1; }
+    command -v curl >/dev/null || { printf 'Bagisto: falta curl para verificar el puerto.\n' >&2; return 1; }
+    for attempt in 1 2 3; do
+        rc=0
+        http=$(curl --noproxy '*' -sS --head --connect-timeout 2 --max-time 4 \
+            -o /dev/null -w '%{http_code}' "$origin/__jpef_bagisto_port_check__.txt" 2>/dev/null) || rc=$?
+        if [[ $rc == 0 && $http =~ ^[234][0-9][0-9]$ ]]; then
+            printf 'Bagisto: puerto local responde (HTTP %s).\n' "$http"
+            return 0
+        fi
+        printf 'Bagisto: puerto local, intento %s/3, HTTP %s, curl %s.\n' "$attempt" "${http:-000}" "$rc" >&2
+        [[ $attempt == 3 ]] || sleep 1
+    done
+    printf 'Bagisto: el puerto web no quedo disponible; no se ejecuto Composer ni se inicializo la base.\n' >&2
+    custom_bagisto_http_diagnostics
+    return 1
+}
+
+# Require a complete HTTP 200 for both routes. Give the cold first render time
+# to finish instead of starting the same expensive request four times.
 custom_bagisto_wait_http() {
-    local origin=$1 route http attempt
+    local origin=$1 route http attempt rc started limit ready
     for route in '/' '/admin/login'; do
-        printf 'Comprobando Bagisto HTTP: %s%s\n' "$origin" "$route"
-        for attempt in 1 2 3 4; do
-            if ! http=$(curl --noproxy '*' -sS --connect-timeout 4 --max-time 30 \
-                -o /dev/null -w '%{http_code}' "$origin$route" 2>/dev/null); then
-                http=000
-            fi
-            [[ $http != 200 ]] || break
-            printf 'Bagisto %s: intento %s/4, HTTP %s.\n' "$route" "$attempt" "${http:-000}"
-            case "${http:-000}" in 000|502|503|504) ;; *) break ;; esac
-            [[ $attempt == 4 ]] || sleep 3
+        ready=0
+        for attempt in 1 2; do
+            limit=25
+            if [[ $route == / && $attempt == 1 ]]; then limit=90; fi
+            printf 'Bagisto %s: comprobando HTTP (intento %s/2, hasta %s s).\n' "$route" "$attempt" "$limit"
+            started=$SECONDS
+            rc=0
+            http=$(curl --noproxy '*' -sS --connect-timeout 4 --max-time "$limit" \
+                -o /dev/null -w '%{http_code}' "$origin$route" 2>/dev/null) || rc=$?
+            http=${http:-000}
+            printf 'Bagisto %s: HTTP %s, curl %s, %s s.\n' "$route" "$http" "$rc" "$((SECONDS-started))"
+            if [[ $rc == 0 && $http == 200 ]]; then ready=1; break; fi
+            case "$rc:$http" in
+                7:000|28:000|28:200|52:000|56:000|0:502|0:503|0:504) ;;
+                *) break ;;
+            esac
+            [[ $attempt == 2 ]] || sleep 2
         done
-        if [[ $http != 200 ]]; then
-            printf 'Bagisto no supero HTTP en %s (HTTP %s); aplicacion y base conservadas.\n' "$route" "${http:-000}" >&2
+        if [[ $ready == 0 ]]; then
+            printf 'Bagisto no supero HTTP en %s (HTTP %s, curl %s); aplicacion y base conservadas.\n' "$route" "$http" "$rc" >&2
             custom_bagisto_http_diagnostics
             return 1
         fi

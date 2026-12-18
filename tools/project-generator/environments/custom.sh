@@ -296,14 +296,12 @@ custom_start() {
     case "$target" in
       1|2) custom_verify_http;;
       3) custom_laravel_verify_http || fail 'Laravel no superó la comprobación HTTP; revise el log.';;
-      4) custom_bagisto_install || fail 'No se pudo preparar el paquete Bagisto.'
-         local bagisto_port
+      4) local bagisto_port bagisto_origin
          bagisto_port=$(sed -n 's/.*127\.0\.0\.1:\([0-9]*\):80.*/\1/p' "$custom_dir/compose.yml" | head -1)
-         if declare -F custom_bagisto_initialize >/dev/null; then
-             custom_bagisto_initialize "http://127.0.0.1:$bagisto_port" || fail 'Bagisto no superó la inicialización; datos conservados.'
-         else
-             printf 'Paquete Bagisto preparado; tienda y administración no verificadas.\n'
-         fi;;
+         bagisto_origin="http://127.0.0.1:$bagisto_port"
+         custom_bagisto_preflight_http "$bagisto_origin" || fail 'Bagisto: puerto local no disponible; no se inició la instalación.'
+         custom_bagisto_install || fail 'No se pudo preparar el paquete Bagisto.'
+         custom_bagisto_initialize "$bagisto_origin" || fail 'Bagisto no superó la inicialización; datos conservados.';;
     esac
     custom_compose ps
     printf 'Servicios iniciados.\n'
