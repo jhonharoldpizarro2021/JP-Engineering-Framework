@@ -1,9 +1,9 @@
 framework: JP Engineering Framework
-framework_version: "2.0.0-rc.6"
-project_generator_version: "2.0.0-rc.6"
+framework_version: "2.0.0-rc.7"
+project_generator_version: "2.0.0-rc.7"
 release_status: release-candidate
 baseline_artifact: JPEF-v1.1.20-RC.zip
 baseline_sha256: 34fdd7588d77e75df98225a2fd5ba99073e1da9e7fc4206d5bca0966508ee44f
 release_branch: release/v2.0.0-rc.1
-platform_validation: "RC6 native Linux Laravel cold-start HTTP and scripted regressions passed; RC6 Windows Docker Desktop pending"
+platform_validation: "RC7 Bagisto and Laravel MariaDB native Linux validation; Windows Docker Desktop pending; WP/Woo unchanged"
 language: es

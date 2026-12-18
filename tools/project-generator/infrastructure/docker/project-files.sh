@@ -79,8 +79,12 @@ render_project_compose() {
       printf 'services:\n  app:\n'
       if [[ $target == 6 ]]; then printf '    image: node:%s\n    working_dir: /app\n    command: [node, server.js]\n    volumes: ["./app:/app"]\n    ports: ["127.0.0.1:%s:3000"]\n' "$node" "$port"; else
         printf '    image: ${JPEF_APP_IMAGE:-jpef-local-php:pending}\n    build: .\n    volumes: ["%s:/var/www/html", "jpef-downloads:/var/cache/jpef"%s]\n    environment:\n      WP_CLI_CACHE_DIR: /var/cache/jpef/wp-cli\n      COMPOSER_CACHE_DIR: /var/cache/jpef/composer\n' "$(if [[ $target =~ ^[12]$ ]]; then echo wpdata; else echo ./app; fi)" "$(if [[ $target == 4 ]]; then printf ', "bagisto-views:/var/cache/jpef-bagisto-views"'; fi)"
-        # The native Laravel starter uses SQLite; do not override its .env database path.
-        if [[ $target != 3 ]]; then printf '      DB_HOST: db\n      DB_DATABASE: app\n      DB_USERNAME: app\n      DB_PASSWORD: ${DB_PASSWORD}\n'; fi
+        # Laravel configures its own project .env during a new installation. The
+        # selector is separate from DB_* so it never overrides developer edits.
+        if [[ $target == 3 ]]; then
+          printf '      JPEF_LARAVEL_DB: %s\n' "$db"
+          if [[ $db != none ]]; then printf '      JPEF_LARAVEL_PASSWORD: ${DB_PASSWORD}\n'; fi
+        else printf '      DB_HOST: db\n      DB_DATABASE: app\n      DB_USERNAME: app\n      DB_PASSWORD: ${DB_PASSWORD}\n'; fi
         printf '      COMPOSER_ALLOW_SUPERUSER: "1"\n'
         if [[ $target == 4 ]]; then printf '      JPEF_BAGISTO_COMPILED_VIEWS: /var/cache/jpef-bagisto-views\n'; fi
         if [[ $web == apache ]]; then printf '    ports: ["127.0.0.1:%s:80"]\n' "$port"; else printf '  web:\n    image: nginx:alpine\n    ports: ["127.0.0.1:%s:80"]\n    volumes: ["%s:/var/www/html:ro", "./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]\n    depends_on: [app]\n' "$port" "$(if [[ $target =~ ^[12]$ ]]; then echo wpdata; else echo ./app; fi)"; fi

@@ -18,8 +18,9 @@ jpef_prepare_images() { :; }
 sleep() { :; }
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 curl() {
-    [[ ${*: -1} == http://127.0.0.1:8090/ && " $* " == *" --max-time 30 "* ]] || return 97
+    [[ ${*: -1} == http://127.0.0.1:8090/ && ( " $* " == *" --max-time 30 "* || " $* " == *" --max-time 90 "* ) ]] || return 97
     if [[ $mock_http == cold && ! -e "$custom_dir/first-probe" ]]; then
+        [[ " $* " == *" --max-time 90 "* ]] || return 97
         touch "$custom_dir/first-probe"; printf '000'; return 28
     fi
     echo http >> "$trace"

@@ -1,4 +1,4 @@
-# Manual del Project Generator 2.0.0-rc.6
+# Manual del Project Generator 2.0.0-rc.7
 
 Este manual sustituye las instrucciones del motor Default para este candidato. Los documentos históricos no son instrucciones vigentes. Las opciones 10 a 14 siguen disponibles sin certificación de esta entrega.
 
@@ -35,6 +35,12 @@ Abre Docker Desktop, selecciona **Crear nuevo entorno**, pon un nombre que no ex
 Consulta la [matriz y guía de pruebas](RELEASE-NOTES-2.0.0-rc.1.md). Las verificaciones de HTTP en Bagisto no certifican la interfaz ni su catálogo; siguen pendientes frontend, login real y demo comercial.
 
 ## Validación de esta candidata
+
+- RC7, Bagisto (opción 5): una comprobación temprana del puerto, tiempos de copia/preparación y código real de curl distinguen el fallo de conectividad. La portada y el acceso de administración deben responder HTTP 200.
+- RC7, Laravel (opción 10): en un proyecto nuevo con BD vacía se respeta el motor seleccionado, se espera la conexión y se ejecutan las migraciones antes de publicar el sitio. Sin servicio externo se usa SQLite. Composer puede preparar inicialmente SQLite, pero la migración efectiva final es la del motor elegido, y la copia temporal de SQLite se descarta al usar una BD externa. No se actualiza la conexión de entornos existentes ni se importa una BD anterior.
+- Comprobado en Linux: MariaDB real con Laravel y sus tablas iniciales (migrations, users, cache, jobs, sessions), HTTP 200; arnés con paquete Composer previamente preparado. MySQL y PostgreSQL: estructura/configuración simulada, no instalaciones reales. Bagisto: portada y administración HTTP 200 en Linux con demora simulada. Windows RC7 pendiente.
+- RC6, prueba de Jhon en Windows: Laravel HTTP 200 después de dos timeouts, phpMyAdmin listo, copia superior a 610 s. El cuello de botella de copiar a una carpeta Windows sigue pendiente de medir y optimizar ([recomendaciones Docker WSL](https://docs.docker.com/desktop/features/wsl/best-practices/)); no se cambia el diseño de almacenamiento ni se promete un tiempo menor.
+
 
 - RC6: Laravel prepara y publica sus archivos antes de iniciar el servidor, informa la copia y confirma el HTTP 200 en la misma ejecución. Prueba real de Composer, SQLite y HTTP en un arnés Linux, con 7 segundos de demora en la primera respuesta. Pendiente el recorrido con Docker Desktop en Windows. No cambia el menú ni los instaladores de WordPress, WooCommerce y Bagisto.
 

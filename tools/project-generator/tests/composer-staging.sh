@@ -23,7 +23,8 @@ case " $* " in
     *) exit 97;;
 esac
 printf '%s\n' "$project" >> "$JPEF_COMPOSER_TRACE"
-mkdir -p "$project/public" "$project/vendor/composer" "$project/storage" "$project/bootstrap/cache" "$project/database"
+mkdir -p "$project/public" "$project/vendor/composer" "$project/storage" "$project/bootstrap/cache" "$project/database" "$project/config"
+printf "mariadb\n" > "$project/config/database.php"
 touch "$project/database/database.sqlite"
 printf 'example\n' > "$project/.env"
 touch "$project/artisan" "$project/composer.json" "$project/public/index.php" "$project/vendor/composer/installed.php"
@@ -77,4 +78,20 @@ for target in laravel bagisto; do
     [[ $rc != 0 && -f "$app/.env" && ! -f "$app/vendor/autoload.php" ]]
     [[ $(wc -l < "$JPEF_COMPOSER_TRACE") == "$before" ]]
 done
+# Validate fresh configuration for every supported service without contacting one.
+export JPEF_MOCK_COMPOSER=ok JPEF_LARAVEL_PASSWORD=fixture
+for engine in mysql mariadb postgres none; do
+    export JPEF_LARAVEL_DB="$engine"
+    app="$work/db-$engine"; mkdir "$app"
+    custom_laravel_install > "$work/engine-output" 2>&1
+    if [[ $engine != none ]]; then
+        expected="$engine"; [[ $engine != postgres ]] || expected=pgsql
+        grep -Fxq "DB_CONNECTION=$expected" "$app/.env"
+        grep -Fxq "DB_HOST=db" "$app/.env"
+        grep -Fxq "DB_DATABASE=app" "$app/.env"
+        grep -Fxq "DB_PASSWORD=fixture" "$app/.env"
+        ! grep -Fq fixture "$work/engine-output"
+    fi
+done
+printf 'PASS: selección BD para Laravel nuevo (simulada).\n'
 printf 'PASS: extracción Linux, caché compartida, publicación validada y rechazo de instalación incompleta (Composer simulado).\n'

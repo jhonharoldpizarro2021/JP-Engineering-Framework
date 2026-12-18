@@ -27,6 +27,8 @@ for t in ('1','2','3','4'):
  assert ('wpdata' in x['volumes'])==(t in ('1','2'))
  if t=='3':
   assert not any(key.startswith('DB_') for key in x['services']['app']['environment'])
+  assert x['services']['app']['environment']['JPEF_LARAVEL_DB']=='mariadb'
+  assert x['services']['app']['environment']['JPEF_LARAVEL_PASSWORD']=='${DB_PASSWORD}'
  else:
   assert x['services']['app']['environment']['DB_PASSWORD']=='${DB_PASSWORD}'
 PY

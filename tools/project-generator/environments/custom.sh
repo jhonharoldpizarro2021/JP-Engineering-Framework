@@ -88,6 +88,7 @@ custom_target() {
     jp_start_attempt_log "$target" "$custom_name"
     if [[ $target =~ ^[12]$ && $mode != 1 ]]; then fail 'El instalador demo WP/Woo requiere una BD nueva. No se modificará el SQL de una instalación existente.'; fi
     if [[ $target =~ ^[124]$ && ! $db =~ ^(mysql|mariadb)$ ]]; then fail 'Este proyecto requiere MySQL/MariaDB'; fi
+    if [[ $target == 3 && $mode != 1 ]]; then fail 'Laravel nuevo requiere una BD vacia. Importar datos existentes se reserva para la siguiente fase; no se modifica el SQL.'; fi
     if [[ $target == 6 ]]; then node=$(custom_prompt 'Version Node.js' 22); [[ $node =~ ^[0-9]+(\.[0-9]+)*$ ]] || fail 'Version Node invalida'; fi
     if [[ $target == 8 ]]; then base=$(custom_prompt 'Directorio del codigo existente' ''); [[ -d $base ]] || fail 'Directorio no encontrado'; fi
     if [[ $target == 4 ]]; then
@@ -150,10 +151,45 @@ custom_laravel_install() {
             printf "%s\n" "Laravel incompleto tras Composer; no se publicaron archivos." >&2
             exit 1
         fi
-        # The starter Composer migration is graceful; require the SQLite
-        # schema before publishing a new project (database-backed sessions).
         cd "$work/project"
+        # The Composer skeleton creates SQLite by default. Only for NEW projects
+        # generated with a database selector, write the selected connection
+        # into the application .env before running mandatory migrations.
+        # Existing installs return above and keep their database unchanged.
+        selected=${JPEF_LARAVEL_DB:-none}
+        case "$selected" in
+          none)
+            printf "%s\n" "Laravel: BD local SQLite (sin servicio de BD externo)."
+            ;;
+          mysql|mariadb|postgres)
+            driver=$selected
+            dbport=3306
+            if [ "$selected" = postgres ]; then driver=pgsql; dbport=5432; fi
+            # MariaDB uses its dedicated Laravel connection when supported.
+            # The pinned skeleton may expose only the MySQL connection in older versions.
+            if [ "$driver" = mariadb ] && ! grep -q "mariadb" config/database.php; then driver=mysql; fi
+            test -n "${JPEF_LARAVEL_PASSWORD:-}"
+            test -f .env
+            sed -i -E "/^[[:space:]#]*(DB_CONNECTION|DB_HOST|DB_PORT|DB_DATABASE|DB_USERNAME|DB_PASSWORD|DB_URL)=/d" .env
+            printf "\nDB_CONNECTION=%s\nDB_HOST=db\nDB_PORT=%s\nDB_DATABASE=app\nDB_USERNAME=app\nDB_PASSWORD=%s\n" "$driver" "$dbport" "$JPEF_LARAVEL_PASSWORD" >> .env
+            printf "Laravel: preparando BD seleccionada (%s).\n" "$selected"
+            # Wait for the actual application credential and database, not just
+            # the container status. Do not show connection credentials/errors.
+            i=0
+            until timeout 5s php -r "try { new PDO(\"$([ "$driver" = pgsql ] && printf pgsql || printf mysql):host=db;port=$dbport;dbname=app\", \"app\", getenv(\"JPEF_LARAVEL_PASSWORD\")); } catch (Throwable \$error) { exit(1); }"; do
+              i=$((i+1))
+              if [ "$i" -ge 30 ]; then printf "%s\n" "Laravel: la BD seleccionada no responde; no se publicaron archivos." >&2; exit 1; fi
+              printf "Laravel: esperando BD (%s/30).\n" "$i"
+              sleep 2
+            done
+            ;;
+          *) printf "%s\n" "Laravel: motor de BD no reconocido." >&2; exit 1;;
+        esac
         php artisan migrate --force --no-interaction
+        # The only SQLite file removed is the starter copy in this disposable
+        # NEW staging directory, after the selected server migration succeeds.
+        if [ "$selected" != none ]; then rm -f database/database.sqlite; fi
+        printf "Laravel: migraciones verificadas en %s.\n" "$selected"
         cd "$work"
         publish=$(mktemp -d "$app/.jpef-laravel.XXXXXX")
         printf "%s\n" "Laravel: publicando archivos en la carpeta del proyecto; puede tardar en Windows."
@@ -180,9 +216,11 @@ custom_laravel_install() {
         printf "%s\n" "Laravel: copia completa; verificando archivos y permisos antes de publicar."
         ready "$publish"
         chown -R www-data:www-data "$publish/storage" "$publish/bootstrap/cache"
-        chown www-data:www-data "$publish/database" "$publish/database/database.sqlite"
+        chown www-data:www-data "$publish/database"
+        if [ -f "$publish/database/database.sqlite" ]; then chown www-data:www-data "$publish/database/database.sqlite"; fi
         chmod -R u+rwX,g+rwX "$publish/storage" "$publish/bootstrap/cache"
-        chmod u+rwX,g+rwX "$publish/database" "$publish/database/database.sqlite"
+        chmod u+rwX,g+rwX "$publish/database"
+        if [ -f "$publish/database/database.sqlite" ]; then chmod u+rwX,g+rwX "$publish/database/database.sqlite"; fi
         # Publish the HTTP entry point last; do not overwrite any existing files.
         promote() {
             source=$1
@@ -211,16 +249,17 @@ custom_laravel_install() {
 # @context No data changes; a slow first response is allowed without hiding persistent app errors.
 # @related custom_start, custom_compose, custom_laravel_install
 custom_laravel_verify_http() {
-    local port origin code attempt rc started
+    local port origin code attempt rc started limit
     port=$(sed -n 's/.*127\.0\.0\.1:\([0-9]*\):80.*/\1/p' "$custom_dir/compose.yml" | head -1)
     [[ $port =~ ^[0-9]+$ ]] || { printf 'Laravel: no se encontró el puerto HTTP local.\n' >&2; return 1; }
     command -v curl >/dev/null || { printf 'Laravel: falta curl para verificar HTTP.\n' >&2; return 1; }
     origin="http://127.0.0.1:$port"
     started=$SECONDS
     for ((attempt=1; attempt<=3; attempt++)); do
-        printf '[Laravel 3/3] Comprobando portada (intento %s/3, hasta 30 s)...\n' "$attempt"
+        limit=30; [[ $attempt != 1 ]] || limit=90
+        printf '[Laravel 3/3] Comprobando portada (intento %s/3, hasta %s s)...\n' "$attempt" "$limit"
         rc=0
-        code=$(curl --noproxy '*' -sS --connect-timeout 5 --max-time 30 -o /dev/null -w '%{http_code}' "$origin/") || rc=$?
+        code=$(curl --noproxy '*' -sS --connect-timeout 5 --max-time "$limit" -o /dev/null -w '%{http_code}' "$origin/") || rc=$?
         if [[ $rc == 0 && $code == 200 ]]; then
             printf 'Laravel verificado por HTTP: %s/ (HTTP 200)\n' "$origin"
             return 0
@@ -287,6 +326,10 @@ custom_start() {
         : > "$custom_dir/.jpef-setup-ready"
         printf '[4/4] Verificando HTTP...\n'
     elif [[ $target == 3 ]]; then
+        if grep -Eq '^      JPEF_LARAVEL_DB: (mysql|mariadb|postgres)$' "$custom_dir/compose.yml"; then
+            printf '[Laravel] Iniciando solamente la BD seleccionada...\n'
+            custom_compose up -d --no-build --pull never db || fail 'No se pudo iniciar la BD de Laravel.'
+        fi
         custom_laravel_install || fail 'No se pudo preparar Laravel; no se inició el servidor web.'
         printf '[Laravel 2/3] Iniciando el servidor web...\n'
         custom_compose up -d --no-build --pull never || fail 'No se pudo iniciar el servidor de Laravel.'

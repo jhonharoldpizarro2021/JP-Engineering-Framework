@@ -1,5 +1,12 @@
 # Changelog
 
+## Project Generator 2.0.0-rc.7
+
+- Bagisto: comprobación del puerto antes de Composer, progreso de copia y diagnóstico con código de curl; portada y entrada de administración deben responder HTTP 200. La primera respuesta en frío puede tardar hasta 90 s.
+- Laravel nuevo: respeta MariaDB, MySQL o PostgreSQL del perfil; inicia la BD antes de preparar la aplicación, migra y conserva la configuración en .env. Sin servicio externo usa SQLite. No convierte bases de proyectos existentes ni importa SQL en esta fase. La primera validación de portada admite hasta 90 s.
+- Evidencia RC6 Windows: Laravel revs respondió HTTP 200 al tercer intento; copia >610 s. RC7: migraciones y portada comprobadas con Laravel y MariaDB reales bajo arnés Linux; pruebas de perfil MySQL/PostgreSQL y Docker simuladas. Bagisto real en Linux respondió portada/admin con demora inicial simulada de 32 s. Windows RC7 pendiente.
+- No se cambia WordPress, WooCommerce ni la numeración actual del menú. El rendimiento de copia hacia Windows sigue pendiente de medir; no se modifica el sistema de almacenamiento.
+
 ## Project Generator 2.0.0-rc.6
 
 - Laravel se prepara antes de abrir el puerto web, informa el tiempo transcurrido durante la copia y solo anuncia éxito tras recibir HTTP 200. Se reintenta una primera respuesta lenta sin ocultar errores HTTP persistentes. No cambia WordPress, WooCommerce ni Bagisto.
